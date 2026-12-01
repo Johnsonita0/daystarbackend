@@ -61,18 +61,6 @@ import { requireAuthenticatedUser, requireMember, requireRole } from '../middlew
 import { HttpError, readJsonBody, sendJson } from '../utils/http.js'
 
 export async function handleV1Route(request, response, requestUrl) {
-  if (requestUrl.pathname === '/api/v1/cron/birthday-wishes') {
-    if (request.method !== 'GET') throw new HttpError(405, 'Method not allowed.')
-    if (!process.env.CRON_SECRET) {
-      throw new HttpError(503, 'Birthday email scheduling is not configured.')
-    }
-    if (!isCronAuthorized(request.headers.authorization)) {
-      throw new HttpError(401, 'Cron authorization is required.')
-    }
-    sendJson(response, 200, { data: await sendTodayBirthdayEmails() })
-    return
-  }
-
   if (requestUrl.pathname === '/api/v1/auth/login' && request.method === 'POST') {
     const session = await signIn(await readJsonBody(request))
     sendJson(response, 200, { data: session })
@@ -263,6 +251,10 @@ export async function handleV1Route(request, response, requestUrl) {
   }
 
   if (requestUrl.pathname === '/api/v1/admin/birthdays' && request.method === 'GET') {
+    if (process.env.CRON_SECRET && isCronAuthorized(request.headers.authorization)) {
+      sendJson(response, 200, { data: await sendTodayBirthdayEmails() })
+      return
+    }
     await requireRole(request, 'admin')
     sendJson(response, 200, { data: await listAdminBirthdays() })
     return

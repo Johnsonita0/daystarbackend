@@ -85,7 +85,8 @@ My Profile; administrators can manage member and worker birthdays. Configure
 midnight (Africa/Lagos) branded birthday email. The recipient's profile photo
 is included when available. Birthday email delivery uses the existing Resend
 configuration; an email address is required. The migration also creates the
-delivery log used to prevent duplicate annual messages.
+delivery log used to prevent duplicate annual messages. The cron calls the
+admin birthdays route using the `CRON_SECRET` bearer token.
 
 Disable public user sign-up in **Authentication → Settings → User Signups**,
 while keeping the required email/phone password sign-in providers enabled.
