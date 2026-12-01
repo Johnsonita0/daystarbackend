@@ -3,6 +3,7 @@ import { readFile, rename, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { businessCategories, validateBusinessSubmission } from '../validators/businesses.js'
 import { HttpError } from '../utils/http.js'
+import { hasSupabaseDataConfig, supabaseRestRequest } from './supabase.js'
 
 const businessesFile = new URL('../../data/businesses.json', import.meta.url)
 const dashboardFile = new URL('../../data/dashboard.json', import.meta.url)
@@ -23,33 +24,20 @@ async function saveSubmissions(submissions) {
   await write
 }
 
-async function saveToSupabase(submission, url, key, memberId) {
-  let response
-  try {
-    response = await fetch(`${url.replace(/\/$/, '')}/rest/v1/business_submissions`, {
-      method: 'POST',
-      headers: {
-        apikey: key,
-        authorization: `Bearer ${key}`,
-        'content-type': 'application/json',
-        'content-profile': 'main',
-        'accept-profile': 'main',
-        prefer: 'return=representation',
-      },
-      body: JSON.stringify({
-        id: submission.id,
-        business_name: submission.name,
-        category: submission.category,
-        description: submission.description,
-        status: submission.status,
-        submitted_at: submission.submittedAt,
-        submitted_by: memberId,
-      }),
-    })
-  } catch (error) {
-    console.error('Supabase business submission request failed:', error)
-    throw new HttpError(502, 'The business listing could not be saved. Please try again.')
-  }
+async function saveToSupabase(submission, memberId) {
+  const response = await supabaseRestRequest('business_submissions', {
+    method: 'POST',
+    prefer: 'return=representation',
+    body: {
+      id: submission.id,
+      business_name: submission.name,
+      category: submission.category,
+      description: submission.description,
+      status: submission.status,
+      submitted_at: submission.submittedAt,
+      submitted_by: memberId,
+    },
+  })
 
   if (!response.ok) {
     console.error('Supabase business submission failed with status:', response.status)
@@ -85,6 +73,44 @@ export async function getDashboard() {
   return { ...dashboard, businesses }
 }
 
+export async function listAdvertisements() {
+  if (process.env.SUPABASE_URL || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VERCEL) {
+    if (!hasSupabaseDataConfig()) {
+      throw new HttpError(503, 'Advertisement storage is not configured.')
+    }
+
+    const response = await supabaseRestRequest('business_submissions', {
+      query: {
+        select: 'id,business_name,category,description,submitted_at',
+        status: 'eq.approved',
+        order: 'submitted_at.desc',
+        limit: '6',
+      },
+    })
+    if (!response.ok) {
+      console.error('Supabase advertisement lookup failed with status:', response.status)
+      throw new HttpError(502, 'Advertisements could not be loaded.')
+    }
+
+    const submissions = await response.json()
+    return submissions.map((submission) => ({
+      id: submission.id,
+      title: submission.business_name,
+      category: submission.category,
+      description: submission.description,
+      publishedAt: submission.submitted_at,
+    }))
+  }
+
+  const businesses = await listBusinesses({ limit: 6 })
+  return businesses.map((business) => ({
+    id: `sample-${business.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+    title: business.name,
+    category: business.categoryLabel,
+    description: business.detail,
+  }))
+}
+
 export async function submitBusinessListing(body, memberId) {
   const details = validateBusinessSubmission(body)
   const submission = {
@@ -95,12 +121,10 @@ export async function submitBusinessListing(body, memberId) {
     submittedAt: new Date().toISOString(),
   }
 
-  const supabaseUrl = process.env.SUPABASE_URL
-  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (supabaseUrl && supabaseKey) {
-    return saveToSupabase(submission, supabaseUrl, supabaseKey, memberId)
+  if (hasSupabaseDataConfig()) {
+    return saveToSupabase(submission, memberId)
   }
-  if (supabaseUrl || supabaseKey || process.env.VERCEL) {
+  if (process.env.SUPABASE_URL || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VERCEL) {
     throw new HttpError(503, 'Business listing storage is not configured. Contact the parish administrator.')
   }
 

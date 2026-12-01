@@ -1,5 +1,64 @@
 create schema if not exists main;
 
+create table if not exists main.user_profiles (
+  id uuid primary key references auth.users (id) on delete cascade,
+  display_name text not null,
+  phone text unique,
+  email text unique,
+  role text not null default 'member' check (role in ('admin', 'worker', 'member')),
+  status text not null default 'active' check (status in ('active', 'suspended')),
+  created_at timestamptz not null default now()
+);
+
+alter table main.user_profiles enable row level security;
+
+drop policy if exists user_profiles_select_self on main.user_profiles;
+create policy user_profiles_select_self
+  on main.user_profiles for select to authenticated
+  using (id = (select auth.uid()));
+
+create or replace function main.handle_auth_user_created()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into main.user_profiles (id, display_name, phone, email)
+  values (
+    new.id,
+    coalesce(
+      nullif(btrim(new.raw_user_meta_data ->> 'display_name'), ''),
+      nullif(btrim(new.raw_user_meta_data ->> 'full_name'), ''),
+      nullif(split_part(coalesce(new.email, new.phone, ''), '@', 1), ''),
+      'Daystar member'
+    ),
+    nullif(new.phone, ''),
+    nullif(new.email, '')
+  );
+  return new;
+end;
+$$;
+
+drop trigger if exists daystar_user_profile_created on auth.users;
+create trigger daystar_user_profile_created
+  after insert on auth.users
+  for each row execute function main.handle_auth_user_created();
+
+insert into main.user_profiles (id, display_name, phone, email)
+select
+  users.id,
+  coalesce(
+    nullif(btrim(users.raw_user_meta_data ->> 'display_name'), ''),
+    nullif(btrim(users.raw_user_meta_data ->> 'full_name'), ''),
+    nullif(split_part(coalesce(users.email, users.phone, ''), '@', 1), ''),
+    'Daystar member'
+  ),
+  nullif(users.phone, ''),
+  nullif(users.email, '')
+from auth.users as users
+on conflict (id) do nothing;
+
 create table if not exists main.business_submissions (
   id uuid primary key default gen_random_uuid(),
   business_name text not null check (char_length(business_name) between 1 and 100),
@@ -12,5 +71,71 @@ create table if not exists main.business_submissions (
 
 alter table main.business_submissions enable row level security;
 
-grant usage on schema main to service_role;
-grant select, insert on main.business_submissions to service_role;
+create table if not exists main.admin_audit_log (
+  id uuid primary key default gen_random_uuid(),
+  actor_id uuid not null references main.user_profiles (id),
+  action text not null,
+  entity_type text not null,
+  entity_id uuid not null,
+  details jsonb not null default '{}'::jsonb,
+  occurred_at timestamptz not null default now()
+);
+
+alter table main.admin_audit_log enable row level security;
+
+create or replace function main.review_business_submission(
+  p_actor_id uuid,
+  p_submission_id uuid,
+  p_status text
+)
+returns main.business_submissions
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  reviewed_submission main.business_submissions;
+begin
+  if p_status not in ('approved', 'rejected') then
+    raise exception 'Unsupported business submission status.'
+      using errcode = '22023';
+  end if;
+
+  if not exists (
+    select 1
+    from main.user_profiles
+    where id = p_actor_id and role = 'admin' and status = 'active'
+  ) then
+    raise exception 'Administrator access is required.'
+      using errcode = '42501';
+  end if;
+
+  update main.business_submissions
+  set status = p_status
+  where id = p_submission_id and status = 'pending_review'
+  returning * into reviewed_submission;
+
+  if not found then
+    raise exception 'Business submission is no longer pending review.'
+      using errcode = 'P0002';
+  end if;
+
+  insert into main.admin_audit_log (actor_id, action, entity_type, entity_id, details)
+  values (
+    p_actor_id,
+    'business_advert_' || p_status,
+    'business_submission',
+    p_submission_id,
+    jsonb_build_object('status', p_status)
+  );
+
+  return reviewed_submission;
+end;
+$$;
+
+revoke all on function main.review_business_submission(uuid, uuid, text) from public, anon, authenticated;
+grant execute on function main.review_business_submission(uuid, uuid, text) to service_role;
+
+grant usage on schema main to authenticated, service_role;
+grant select on main.user_profiles to authenticated;
+grant all on main.user_profiles, main.business_submissions, main.admin_audit_log to service_role;

@@ -34,11 +34,23 @@ repository and must use this API's base URL.
 ## Vercel and Supabase
 
 Use the repository root as the Vercel project root. Configure
-`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `CORS_ORIGINS` in the Vercel
-environment. `CORS_ORIGINS` should contain the deployed frontend origin.
+`SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and
+`CORS_ORIGINS` in the Vercel environment. `CORS_ORIGINS` should contain the
+deployed frontend origin. Enable phone/password sign-in in Supabase Auth.
 Keep the service-role key on the server; never put it in frontend environment
 variables.
 
 Apply `supabase/main.sql` to create the database objects, and expose the `main`
-schema in the Supabase API settings. The Vercel configuration includes the
-backend's JSON data files in the single API function.
+schema in the Supabase API settings. New Auth users receive a member profile
+automatically. Accounts are provisioned in Supabase Auth; assign `worker` or
+`admin` in `main.user_profiles` after verifying the account. The first
+administrator can be assigned with:
+
+```sql
+update main.user_profiles
+set role = 'admin'
+where email = 'admin@example.com';
+```
+
+The Vercel configuration includes the backend's JSON data files in the single
+API function.
