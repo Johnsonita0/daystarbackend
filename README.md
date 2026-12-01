@@ -1,7 +1,7 @@
 # Daystar Connect API
 
 The Node.js API for Daystar Connect. Vercel routes API requests through one
-catch-all serverless function at `api/[...route].js`.
+catch-all serverless function at `api/v1/[...route].js`.
 
 ## Local development
 

@@ -1,6 +1,6 @@
 {
   "functions": {
-    "api/[...route].js": {
+    "api/v1/[...route].js": {
       "includeFiles": "data/**"
     }
   }
