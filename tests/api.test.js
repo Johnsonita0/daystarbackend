@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import apiHandler from '../api/v1/[...route].js'
+import authHandler from '../api/v1/auth/[...route].js'
+import adminHandler from '../api/v1/admin/[...route].js'
+import adminStatusHandler from '../api/v1/admin/business-submissions/[id]/status.js'
 
-test('Vercel API route serves the health endpoint', async () => {
-  const response = {
+function createResponse() {
+  return {
     headers: {},
     setHeader(name, value) {
       this.headers[name] = value
@@ -16,7 +19,10 @@ test('Vercel API route serves the health endpoint', async () => {
       this.body = body
     },
   }
+}
 
+test('Vercel API route serves the health endpoint', async () => {
+  const response = createResponse()
   await apiHandler(
     { method: 'GET', url: '/api/v1/health', headers: {} },
     response,
@@ -29,22 +35,54 @@ test('Vercel API route serves the health endpoint', async () => {
   })
 })
 
-test('Vercel API route allows authenticated frontend preflight requests', async () => {
-  const response = {
+test('Vercel auth route returns an API validation response for login', async () => {
+  const response = createResponse()
+  const request = {
+    method: 'POST',
+    url: '/api/v1/auth/login',
     headers: {},
-    setHeader(name, value) {
-      this.headers[name] = value
-    },
-    writeHead(statusCode, headers = {}) {
-      this.statusCode = statusCode
-      Object.assign(this.headers, headers)
-    },
-    end(body = '') {
-      this.body = body
-    },
+    async *[Symbol.asyncIterator]() {},
   }
 
-  await apiHandler(
+  await authHandler(request, response)
+
+  assert.equal(response.statusCode, 400)
+  assert.deepEqual(JSON.parse(response.body), {
+    error: 'Request body must be valid JSON.',
+  })
+})
+
+test('Vercel admin routes reach the API authentication guard', async () => {
+  const dashboardResponse = createResponse()
+  await adminHandler(
+    { method: 'GET', url: '/api/v1/admin/dashboard', headers: {} },
+    dashboardResponse,
+  )
+
+  assert.equal(dashboardResponse.statusCode, 401)
+  assert.deepEqual(JSON.parse(dashboardResponse.body), {
+    error: 'Sign in is required.',
+  })
+
+  const statusResponse = createResponse()
+  await adminStatusHandler(
+    {
+      method: 'PATCH',
+      url: '/api/v1/admin/business-submissions/123e4567-e89b-12d3-a456-426614174000/status',
+      headers: {},
+    },
+    statusResponse,
+  )
+
+  assert.equal(statusResponse.statusCode, 401)
+  assert.deepEqual(JSON.parse(statusResponse.body), {
+    error: 'Sign in is required.',
+  })
+})
+
+test('Vercel API route allows authenticated frontend preflight requests', async () => {
+  const response = createResponse()
+  await authHandler(
     {
       method: 'OPTIONS',
       url: '/api/v1/admin/business-submissions/ad-1/status',
