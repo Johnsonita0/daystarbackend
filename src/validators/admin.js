@@ -43,6 +43,22 @@ function optionalText(value, field, maxLength) {
   return text
 }
 
+function normalizeBirthDate(value) {
+  if (value === undefined || value === null || value === '') return null
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    throw new HttpError(400, 'Enter a valid birthday.')
+  }
+  const parsedDate = new Date(`${value}T00:00:00.000Z`)
+  if (
+    Number.isNaN(parsedDate.getTime())
+    || parsedDate.toISOString().slice(0, 10) !== value
+    || value > new Date().toISOString().slice(0, 10)
+  ) {
+    throw new HttpError(400, 'Birthday must be a valid date that is not in the future.')
+  }
+  return value
+}
+
 function normalizeContactPhone(value) {
   if (value === undefined || value === null || value === '') return null
   if (typeof value !== 'string') throw new HttpError(400, 'Enter a phone number with its country code.')
@@ -250,10 +266,24 @@ export function validateMemberUpdate(body) {
   if (!['active', 'suspended'].includes(body.status)) {
     throw new HttpError(400, 'Choose active or suspended for the account status.')
   }
-  return {
+  const changes = {
     display_name: displayName,
     role: body.role,
     status: body.status,
+    updated_at: new Date().toISOString(),
+  }
+  if (Object.prototype.hasOwnProperty.call(body, 'birthDate')) {
+    changes.birth_date = normalizeBirthDate(body.birthDate)
+  }
+  return changes
+}
+
+export function validateProfileBirthday(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body) || !Object.prototype.hasOwnProperty.call(body, 'birthDate')) {
+    throw new HttpError(400, 'Birthday is required.')
+  }
+  return {
+    birth_date: normalizeBirthDate(body.birthDate),
     updated_at: new Date().toISOString(),
   }
 }

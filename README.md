@@ -78,6 +78,15 @@ To enable image attachments on announcements, run
 updates the parish-content constraint to allow JPEG, PNG, and WebP files from
 the existing public `landing-media` bucket.
 
+To enable private birthday reminders, run `supabase/birthdays.sql` after
+`supabase/main.sql`. Members and workers can manage their own birthday in
+My Profile; administrators can manage member and worker birthdays. Configure
+`CRON_SECRET` in Vercel and the backend environment to enable the daily
+midnight (Africa/Lagos) branded birthday email. The recipient's profile photo
+is included when available. Birthday email delivery uses the existing Resend
+configuration; an email address is required. The migration also creates the
+delivery log used to prevent duplicate annual messages.
+
 Disable public user sign-up in **Authentication → Settings → User Signups**,
 while keeping the required email/phone password sign-in providers enabled.
 `/register` stores an application only; it does not create an Auth user or

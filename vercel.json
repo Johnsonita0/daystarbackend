@@ -1,4 +1,10 @@
 {
+  "crons": [
+    {
+      "path": "/api/v1/cron/birthday-wishes",
+      "schedule": "0 23 * * *"
+    }
+  ],
   "functions": {
     "api/v1/[...route].js": {
       "includeFiles": "data/**"

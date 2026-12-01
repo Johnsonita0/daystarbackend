@@ -25,6 +25,8 @@ import {
   updateAdminMember,
 } from '../services/admin-management.js'
 import { getAdminDashboard, reviewBusinessAd } from '../services/admin.js'
+import { listAdminBirthdays, updateOwnBirthday } from '../services/birthdays.js'
+import { isCronAuthorized, sendTodayBirthdayEmails } from '../services/birthday-email.js'
 import {
   changeOwnPassword,
   refreshSession,
@@ -59,6 +61,18 @@ import { requireAuthenticatedUser, requireMember, requireRole } from '../middlew
 import { HttpError, readJsonBody, sendJson } from '../utils/http.js'
 
 export async function handleV1Route(request, response, requestUrl) {
+  if (requestUrl.pathname === '/api/v1/cron/birthday-wishes') {
+    if (request.method !== 'GET') throw new HttpError(405, 'Method not allowed.')
+    if (!process.env.CRON_SECRET) {
+      throw new HttpError(503, 'Birthday email scheduling is not configured.')
+    }
+    if (!isCronAuthorized(request.headers.authorization)) {
+      throw new HttpError(401, 'Cron authorization is required.')
+    }
+    sendJson(response, 200, { data: await sendTodayBirthdayEmails() })
+    return
+  }
+
   if (requestUrl.pathname === '/api/v1/auth/login' && request.method === 'POST') {
     const session = await signIn(await readJsonBody(request))
     sendJson(response, 200, { data: session })
@@ -160,6 +174,14 @@ export async function handleV1Route(request, response, requestUrl) {
     return
   }
 
+  if (requestUrl.pathname === '/api/v1/profile/birthday' && request.method === 'PATCH') {
+    const profileId = await requireMember(request)
+    sendJson(response, 200, {
+      data: await updateOwnBirthday(await readJsonBody(request), profileId),
+    })
+    return
+  }
+
   if (requestUrl.pathname === '/api/v1/profile/gallery' && request.method === 'GET') {
     const profileId = await requireMember(request)
     sendJson(response, 200, { data: await listMemberGalleryPhotos(profileId) })
@@ -237,6 +259,12 @@ export async function handleV1Route(request, response, requestUrl) {
   if (requestUrl.pathname === '/api/v1/admin/dashboard' && request.method === 'GET') {
     await requireRole(request, 'admin')
     sendJson(response, 200, { data: await getAdminDashboard() })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/admin/birthdays' && request.method === 'GET') {
+    await requireRole(request, 'admin')
+    sendJson(response, 200, { data: await listAdminBirthdays() })
     return
   }
 

@@ -23,7 +23,7 @@ import {
 } from './supabase.js'
 import { sendChurchEmail } from './transactional-email.js'
 
-const profileFields = 'id,display_name,phone,email,worker_id,avatar_url,role,status,must_change_password,created_at,updated_at'
+const profileFields = 'id,display_name,phone,email,worker_id,avatar_url,birth_date,role,status,must_change_password,created_at,updated_at'
 const publicContentTypes = new Set(['sermon', 'sunday_school', 'devotional', 'announcement'])
 const sermonMediaBucket = 'sermon-media'
 const landingMediaBucket = 'landing-media'
@@ -50,6 +50,7 @@ function rowsToMembers(rows) {
     email: row.email,
     workerId: row.worker_id,
     avatarUrl: row.avatar_url,
+    birthDate: row.birth_date,
     role: row.role,
     status: row.status,
     mustChangePassword: row.must_change_password === true,
