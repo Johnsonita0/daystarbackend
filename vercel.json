@@ -18,12 +18,6 @@
     "api/v1/admin/business-submissions/[id]/status.js": {
       "includeFiles": "data/**"
     },
-    "api/v1/landing-content.js": {
-      "includeFiles": "data/**"
-    },
-    "api/v1/visitor-plans.js": {
-      "includeFiles": "data/**"
-    },
     "api/v1/admin/landing-content.js": {
       "includeFiles": "data/**"
     },

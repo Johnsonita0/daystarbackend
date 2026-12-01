@@ -7,8 +7,6 @@ import memberApplicationReviewHandler from '../api/v1/admin/member-applications/
 import adminMemberHandler from '../api/v1/admin/members/[id].js'
 import adminStatusHandler from '../api/v1/admin/business-submissions/[id]/status.js'
 import savedServicePhotosHandler from '../api/v1/service-photos/saved.js'
-import publicLandingContentHandler from '../api/v1/landing-content.js'
-import publicVisitorPlansHandler from '../api/v1/visitor-plans.js'
 import adminLandingContentHandler from '../api/v1/admin/landing-content.js'
 import adminVisitorPlansHandler from '../api/v1/admin/visitor-plans.js'
 import adminVisitorPlanReplyHandler from '../api/v1/admin/visitor-plans/[id]/reply.js'
@@ -255,7 +253,7 @@ test('public parish content route validates its content type', async () => {
 
 test('public landing content route reaches storage configuration', async () => {
   const response = createResponse()
-  await publicLandingContentHandler(
+  await apiHandler(
     { method: 'GET', url: '/api/v1/landing-content', headers: {} },
     response,
   )
@@ -265,7 +263,7 @@ test('public landing content route reaches storage configuration', async () => {
 
 test('public visit planner rejects invalid requests before database access', async () => {
   const response = createResponse()
-  await publicVisitorPlansHandler(
+  await apiHandler(
     {
       method: 'POST',
       url: '/api/v1/visitor-plans',
