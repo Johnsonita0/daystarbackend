@@ -42,6 +42,7 @@ import {
   listBibleChapters,
   listBibleTranslations,
 } from '../services/bible.js'
+import { getBiblePreference, saveBiblePreference } from '../services/bible-preferences.js'
 import { deleteBibleNote, listBibleNotes, saveBibleNote } from '../services/bible-notes.js'
 import {
   createLandingMediaUploadUrl,
@@ -171,6 +172,23 @@ export async function handleV1Route(request, response, requestUrl) {
       return
     }
     throw new HttpError(405, 'This Bible notes request method is not supported.')
+  }
+
+  if (requestUrl.pathname === '/api/v1/bible/preferences') {
+    const profileId = await requireMember(request)
+    if (!profileId) throw new HttpError(401, 'Sign in is required to manage Bible settings.')
+
+    if (request.method === 'GET') {
+      sendJson(response, 200, { data: await getBiblePreference(profileId) })
+      return
+    }
+    if (request.method === 'PUT') {
+      sendJson(response, 200, {
+        data: await saveBiblePreference(profileId, await readJsonBody(request)),
+      })
+      return
+    }
+    throw new HttpError(405, 'This Bible settings request method is not supported.')
   }
 
   if (requestUrl.pathname === '/api/v1/bible/translations' && request.method === 'GET') {

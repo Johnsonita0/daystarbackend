@@ -24,8 +24,17 @@ create table if not exists main.bible_notes (
 create index if not exists bible_notes_chapter_idx
   on main.bible_notes (profile_id, translation_id, book_id, chapter_id);
 
+create table if not exists main.bible_preferences (
+  profile_id uuid primary key references main.user_profiles (id) on delete cascade,
+  default_translation_id text not null default 'kjv'
+    check (default_translation_id in ('yor', 'ibo', 'kjv', 'asv', 'web')),
+  updated_at timestamptz not null default now()
+);
+
 alter table main.bible_notes enable row level security;
+alter table main.bible_preferences enable row level security;
 grant usage on schema main to service_role;
 grant all privileges on table main.bible_notes to service_role;
+grant all privileges on table main.bible_preferences to service_role;
 
 commit;
