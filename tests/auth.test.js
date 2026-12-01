@@ -6,7 +6,7 @@ import {
   validateSignInCodeVerification,
 } from '../src/validators/auth.js'
 import { requireAuthenticatedUser } from '../src/middleware/authentication.js'
-import { requestSignInCode, signIn, verifySignInCode } from '../src/services/auth.js'
+import { requestSignInCode, signIn, signOut, verifySignInCode } from '../src/services/auth.js'
 import { HttpError } from '../src/utils/http.js'
 
 test('login accepts an email and preserves the password', () => {
@@ -238,6 +238,33 @@ test('phone sign-in code verification uses the SMS channel', async (t) => {
       type: 'sms',
     })
     assert.equal(session.user.role, 'member')
+  } finally {
+    for (const [key, value] of Object.entries(savedEnvironment)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  }
+})
+
+test('sign out revokes all Supabase sessions and accepts its empty 204 response', async (t) => {
+  const savedEnvironment = {
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY,
+  }
+  process.env.SUPABASE_URL = 'https://daystar.example'
+  process.env.SUPABASE_ANON_KEY = 'test-anon-key'
+  let requestUrl
+  let authorization
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
+    requestUrl = String(input)
+    authorization = options.headers.authorization
+    return new Response(null, { status: 204 })
+  })
+
+  try {
+    await signOut('access-token')
+    assert.equal(requestUrl, 'https://daystar.example/auth/v1/logout?scope=global')
+    assert.equal(authorization, 'Bearer access-token')
   } finally {
     for (const [key, value] of Object.entries(savedEnvironment)) {
       if (value === undefined) delete process.env[key]

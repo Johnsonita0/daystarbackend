@@ -37,6 +37,13 @@ import {
 } from '../services/auth.js'
 import { listAdvertisements } from '../services/businesses.js'
 import {
+  getBibleChapter,
+  listBibleBooks,
+  listBibleChapters,
+  listBibleTranslations,
+} from '../services/bible.js'
+import { deleteBibleNote, listBibleNotes, saveBibleNote } from '../services/bible-notes.js'
+import {
   createLandingMediaUploadUrl,
   createVisitorPlan,
   getLandingContent,
@@ -127,6 +134,71 @@ export async function handleV1Route(request, response, requestUrl) {
   if (requestUrl.pathname === '/api/v1/content' && request.method === 'GET') {
     sendJson(response, 200, {
       data: await listPublishedContent(requestUrl.searchParams.get('type') || ''),
+    })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/bible/notes') {
+    const profileId = await requireMember(request)
+    if (!profileId) throw new HttpError(401, 'Sign in is required to manage Bible notes.')
+
+    if (request.method === 'GET') {
+      sendJson(response, 200, {
+        data: await listBibleNotes(profileId, {
+          translationId: requestUrl.searchParams.get('translationId'),
+          bookId: requestUrl.searchParams.get('bookId'),
+          chapterId: requestUrl.searchParams.get('chapterId'),
+        }),
+      })
+      return
+    }
+    if (request.method === 'PUT') {
+      sendJson(response, 200, { data: await saveBibleNote(profileId, await readJsonBody(request)) })
+      return
+    }
+    if (request.method === 'DELETE') {
+      sendJson(response, 200, {
+        data: await deleteBibleNote(profileId, {
+          translationId: requestUrl.searchParams.get('translationId'),
+          bookId: requestUrl.searchParams.get('bookId'),
+          chapterId: requestUrl.searchParams.get('chapterId'),
+          verseNumber: requestUrl.searchParams.get('verseNumber'),
+        }),
+      })
+      return
+    }
+    throw new HttpError(405, 'This Bible notes request method is not supported.')
+  }
+
+  if (requestUrl.pathname === '/api/v1/bible/translations' && request.method === 'GET') {
+    sendJson(response, 200, { data: listBibleTranslations() })
+    return
+  }
+
+  const bibleBooks = requestUrl.pathname.match(
+    /^\/api\/v1\/bible\/translations\/([a-z0-9-]+)\/books$/,
+  )
+  if (bibleBooks && request.method === 'GET') {
+    sendJson(response, 200, { data: await listBibleBooks(bibleBooks[1]) })
+    return
+  }
+
+  const bibleChapters = requestUrl.pathname.match(
+    /^\/api\/v1\/bible\/translations\/([a-z0-9-]+)\/books\/([A-Z0-9]+)\/chapters$/,
+  )
+  if (bibleChapters && request.method === 'GET') {
+    sendJson(response, 200, {
+      data: await listBibleChapters(bibleChapters[1], bibleChapters[2]),
+    })
+    return
+  }
+
+  const bibleChapter = requestUrl.pathname.match(
+    /^\/api\/v1\/bible\/translations\/([a-z0-9-]+)\/books\/([A-Z0-9]+)\/chapters\/([A-Z0-9]+)$/,
+  )
+  if (bibleChapter && request.method === 'GET') {
+    sendJson(response, 200, {
+      data: await getBibleChapter(bibleChapter[1], bibleChapter[2], bibleChapter[3]),
     })
     return
   }
@@ -511,6 +583,7 @@ export async function handleV1Route(request, response, requestUrl) {
     requestUrl.pathname.startsWith('/api/v1/service-photos') ||
     requestUrl.pathname === '/api/v1/advertisements' ||
     requestUrl.pathname === '/api/v1/content' ||
+    requestUrl.pathname.startsWith('/api/v1/bible/') ||
     requestUrl.pathname === '/api/v1/live-stream' ||
     requestUrl.pathname.startsWith('/api/v1/auth/') ||
     requestUrl.pathname.startsWith('/api/v1/admin/')

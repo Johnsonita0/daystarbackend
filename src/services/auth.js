@@ -34,10 +34,21 @@ async function requestAuth(path, { method = 'GET', body, accessToken, invalidMes
   }
 
   let payload = {}
+  let responseBody = ''
   try {
-    payload = await response.json()
+    responseBody = await response.text()
   } catch {
     if (response.ok) throw new HttpError(502, 'Authentication returned an invalid response.')
+  }
+
+  if (responseBody.trim()) {
+    try {
+      payload = JSON.parse(responseBody)
+    } catch {
+      if (response.ok) throw new HttpError(502, 'Authentication returned an invalid response.')
+    }
+  } else if (response.ok) {
+    return {}
   }
 
   if (!response.ok) {
@@ -237,7 +248,7 @@ export async function refreshSession(refreshToken) {
 
 export async function signOut(accessToken) {
   if (!accessToken) return
-  await requestAuth('logout', { method: 'POST', accessToken })
+  await requestAuth('logout?scope=global', { method: 'POST', accessToken })
 }
 
 export async function changeOwnPassword(accessToken, user) {
