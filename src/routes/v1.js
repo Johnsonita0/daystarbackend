@@ -143,12 +143,15 @@ export async function handleV1Route(request, response, requestUrl) {
     if (!profileId) throw new HttpError(401, 'Sign in is required to manage Bible notes.')
 
     if (request.method === 'GET') {
+      const reference = {
+        translationId: requestUrl.searchParams.get('translationId'),
+        bookId: requestUrl.searchParams.get('bookId'),
+        chapterId: requestUrl.searchParams.get('chapterId'),
+      }
+      const hasReference = ['translationId', 'bookId', 'chapterId']
+        .some((key) => requestUrl.searchParams.has(key))
       sendJson(response, 200, {
-        data: await listBibleNotes(profileId, {
-          translationId: requestUrl.searchParams.get('translationId'),
-          bookId: requestUrl.searchParams.get('bookId'),
-          chapterId: requestUrl.searchParams.get('chapterId'),
-        }),
+        data: await listBibleNotes(profileId, hasReference ? reference : undefined),
       })
       return
     }

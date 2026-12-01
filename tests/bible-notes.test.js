@@ -72,6 +72,40 @@ test('Bible notes are scoped to the signed-in profile and selected chapter', asy
   })
 })
 
+test('Bible notes can be listed across chapters for the signed-in profile', async (t) => {
+  await withSupabaseConfig(async () => {
+    let requestUrl
+    t.mock.method(globalThis, 'fetch', async (input) => {
+      requestUrl = new URL(input)
+      return new Response(JSON.stringify([{
+        translation_id: 'yor',
+        book_id: 'GEN',
+        chapter_id: 'GEN01',
+        verse_number: 3,
+        note: 'Read this again.',
+        updated_at: '2026-12-01T12:00:00.000Z',
+      }]), { status: 200 })
+    })
+
+    const notes = await listBibleNotes('00000000-0000-4000-8000-000000000001')
+
+    assert.deepEqual(notes, [{
+      translationId: 'yor',
+      bookId: 'GEN',
+      chapterId: 'GEN01',
+      verseNumber: 3,
+      note: 'Read this again.',
+      updatedAt: '2026-12-01T12:00:00.000Z',
+    }])
+    assert.equal(
+      requestUrl.searchParams.get('profile_id'),
+      'eq.00000000-0000-4000-8000-000000000001',
+    )
+    assert.equal(requestUrl.searchParams.has('chapter_id'), false)
+    assert.equal(requestUrl.searchParams.get('order'), 'updated_at.desc')
+  })
+})
+
 test('Bible notes are upserted by profile and verse reference', async (t) => {
   await withSupabaseConfig(async () => {
     let requestUrl

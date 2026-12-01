@@ -43,19 +43,29 @@ async function readRows(response, message) {
 }
 
 export async function listBibleNotes(profileId, reference) {
-  const chapter = validateReference(reference)
-  const response = await supabaseRestRequest('bible_notes', {
-    query: {
-      select: 'verse_number,note,updated_at',
-      profile_id: `eq.${profileId}`,
+  const chapter = reference ? validateReference(reference) : null
+  const query = {
+    select: 'translation_id,book_id,chapter_id,verse_number,note,updated_at',
+    profile_id: `eq.${profileId}`,
+    order: chapter ? 'verse_number.asc' : 'updated_at.desc',
+  }
+  if (chapter) {
+    Object.assign(query, {
       translation_id: `eq.${chapter.translation_id}`,
       book_id: `eq.${chapter.book_id}`,
       chapter_id: `eq.${chapter.chapter_id}`,
-      order: 'verse_number.asc',
-    },
+    })
+  }
+  const response = await supabaseRestRequest('bible_notes', {
+    query,
   })
   const rows = await readRows(response, 'Your Bible notes could not be loaded.')
   return rows.map((row) => ({
+    ...(!chapter ? {
+      translationId: row.translation_id,
+      bookId: row.book_id,
+      chapterId: row.chapter_id,
+    } : {}),
     verseNumber: row.verse_number,
     note: row.note,
     updatedAt: row.updated_at,
