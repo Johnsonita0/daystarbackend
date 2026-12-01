@@ -44,6 +44,7 @@ import {
 } from '../services/bible.js'
 import { getBiblePreference, saveBiblePreference } from '../services/bible-preferences.js'
 import { deleteBibleNote, listBibleNotes, saveBibleNote } from '../services/bible-notes.js'
+import { getOwnIdCard } from '../services/id-card.js'
 import {
   createLandingMediaUploadUrl,
   createVisitorPlan,
@@ -244,6 +245,12 @@ export async function handleV1Route(request, response, requestUrl) {
     sendJson(response, 201, {
       data: await createProfilePhotoUploadUrl(await readJsonBody(request), profileId),
     })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/profile/id-card' && request.method === 'GET') {
+    const user = await requireAuthenticatedUser(request)
+    sendJson(response, 200, { data: await getOwnIdCard(user) })
     return
   }
 

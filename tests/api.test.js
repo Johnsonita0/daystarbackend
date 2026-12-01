@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import apiHandler from '../api/v1/[...route].js'
+import bibleHandler from '../api/v1/bible/[...route].js'
 import authHandler from '../api/v1/auth/[...route].js'
 import adminHandler from '../api/v1/admin/[...route].js'
 import profileHandler from '../api/v1/profile/[...route].js'
@@ -42,6 +43,17 @@ test('Vercel API route serves the health endpoint', async () => {
   })
 })
 
+test('Vercel Bible route serves the public translations catalog', async () => {
+  const response = createResponse()
+  await bibleHandler(
+    { method: 'GET', url: '/api/v1/bible/translations', headers: {} },
+    response,
+  )
+
+  assert.equal(response.statusCode, 200)
+  assert.ok(JSON.parse(response.body).data.some((translation) => translation.id === 'kjv'))
+})
+
 test('Vercel auth route returns an API validation response for login', async () => {
   const response = createResponse()
   const request = {
@@ -65,6 +77,7 @@ test('Vercel profile route serves nested photo APIs through the member auth guar
   try {
     for (const { method, url } of [
       { method: 'GET', url: '/api/v1/profile/gallery' },
+      { method: 'GET', url: '/api/v1/profile/id-card' },
       { method: 'POST', url: '/api/v1/profile/photo-upload-url' },
     ]) {
       const response = createResponse()

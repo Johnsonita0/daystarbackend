@@ -40,6 +40,7 @@ Without Supabase configuration, local business submissions are stored in
 - Admin-only signed sermon uploads at `/api/v1/admin/sermon-upload`
 - First-login password setup at `/api/v1/auth/change-password`
 - Member profile photos and private personal galleries at `/api/v1/profile`
+- Signed-in member and worker ID card details at `/api/v1/profile/id-card`
 - Media department service photos and member saves at `/api/v1/service-photos`
 - Admin-only department and membership management at `/api/v1/admin/departments`
 - Admin-only parish advert management at `/api/v1/admin/ads`
