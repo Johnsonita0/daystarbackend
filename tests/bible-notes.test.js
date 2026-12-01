@@ -6,7 +6,7 @@ import {
   saveBibleNote,
 } from '../src/services/bible-notes.js'
 import { HttpError } from '../src/utils/http.js'
-import apiHandler from '../api/v1/[...route].js'
+import apiHandler from '../api/index.js'
 
 function createResponse() {
   return {

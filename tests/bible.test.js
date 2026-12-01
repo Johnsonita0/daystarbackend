@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import apiHandler from '../api/v1/[...route].js'
+import apiHandler from '../api/index.js'
 import {
   getBibleChapter,
   listBibleChapters,

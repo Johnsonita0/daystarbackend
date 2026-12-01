@@ -1,17 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import apiHandler from '../api/v1/[...route].js'
-import bibleHandler from '../api/v1/bible/[...route].js'
-import authHandler from '../api/v1/auth/[...route].js'
-import adminHandler from '../api/v1/admin/[...route].js'
-import profileHandler from '../api/v1/profile/[...route].js'
-import profileGalleryUploadHandler from '../api/v1/profile/gallery/upload-url.js'
-import memberApplicationReviewHandler from '../api/v1/admin/member-applications/[id]/review.js'
-import adminMemberHandler from '../api/v1/admin/members/[id].js'
-import adminStatusHandler from '../api/v1/admin/business-submissions/[id]/status.js'
-import savedServicePhotosHandler from '../api/v1/service-photos/saved.js'
-import adminVisitorPlansHandler from '../api/v1/admin/visitor-plans.js'
-import adminVisitorPlanReplyHandler from '../api/v1/admin/visitor-plans/[id]/reply.js'
+import apiHandler from '../api/index.js'
 
 function createResponse() {
   return {
@@ -45,8 +34,27 @@ test('Vercel API route serves the health endpoint', async () => {
 
 test('Vercel Bible route serves the public translations catalog', async () => {
   const response = createResponse()
-  await bibleHandler(
-    { method: 'GET', url: '/api/v1/bible/translations', headers: {} },
+  await apiHandler(
+    {
+      method: 'GET',
+      url: '/api/index?__path=%2Fapi%2Fv1%2Fbible%2Ftranslations',
+      headers: {},
+    },
+    response,
+  )
+
+  assert.equal(response.statusCode, 200)
+  assert.ok(JSON.parse(response.body).data.some((translation) => translation.id === 'kjv'))
+})
+
+test('Vercel API rewrite preserves original query parameters', async () => {
+  const response = createResponse()
+  await apiHandler(
+    {
+      method: 'GET',
+      url: '/api/index?__path=%2Fapi%2Fv1%2Fbible%2Ftranslations&source=guest',
+      headers: {},
+    },
     response,
   )
 
@@ -63,7 +71,7 @@ test('Vercel auth route returns an API validation response for login', async () 
     async *[Symbol.asyncIterator]() {},
   }
 
-  await authHandler(request, response)
+  await apiHandler(request, response)
 
   assert.equal(response.statusCode, 400)
   assert.deepEqual(JSON.parse(response.body), {
@@ -81,7 +89,7 @@ test('Vercel profile route serves nested photo APIs through the member auth guar
       { method: 'POST', url: '/api/v1/profile/photo-upload-url' },
     ]) {
       const response = createResponse()
-      await profileHandler(
+      await apiHandler(
         { method, url, headers: {}, async *[Symbol.asyncIterator]() {} },
         response,
       )
@@ -93,7 +101,7 @@ test('Vercel profile route serves nested photo APIs through the member auth guar
     }
 
     const uploadUrlResponse = createResponse()
-    await profileGalleryUploadHandler(
+    await apiHandler(
       {
         method: 'POST',
         url: '/api/v1/profile/gallery/upload-url',
@@ -111,7 +119,7 @@ test('Vercel profile route serves nested photo APIs through the member auth guar
 
 test('Vercel admin routes reach the API authentication guard', async () => {
   const dashboardResponse = createResponse()
-  await adminHandler(
+  await apiHandler(
     { method: 'GET', url: '/api/v1/admin/dashboard', headers: {} },
     dashboardResponse,
   )
@@ -122,7 +130,7 @@ test('Vercel admin routes reach the API authentication guard', async () => {
   })
 
   const statusResponse = createResponse()
-  await adminStatusHandler(
+  await apiHandler(
     {
       method: 'PATCH',
       url: '/api/v1/admin/business-submissions/123e4567-e89b-12d3-a456-426614174000/status',
@@ -137,7 +145,7 @@ test('Vercel admin routes reach the API authentication guard', async () => {
   })
 
   const memberApplicationReviewResponse = createResponse()
-  await memberApplicationReviewHandler(
+  await apiHandler(
     {
       method: 'PATCH',
       url: '/api/v1/admin/member-applications/123e4567-e89b-12d3-a456-426614174000/review',
@@ -152,7 +160,7 @@ test('Vercel admin routes reach the API authentication guard', async () => {
   })
 
   const memberUpdateResponse = createResponse()
-  await adminMemberHandler(
+  await apiHandler(
     {
       method: 'PATCH',
       url: '/api/v1/admin/members/123e4567-e89b-12d3-a456-426614174000',
@@ -170,7 +178,7 @@ test('Vercel admin routes reach the API authentication guard', async () => {
   process.env.VERCEL = '1'
   const savedPhotosResponse = createResponse()
   try {
-    await savedServicePhotosHandler(
+    await apiHandler(
       {
         method: 'GET',
         url: '/api/v1/service-photos/saved',
@@ -189,7 +197,7 @@ test('Vercel admin routes reach the API authentication guard', async () => {
   })
 
   const membersResponse = createResponse()
-  await adminHandler(
+  await apiHandler(
     { method: 'GET', url: '/api/v1/admin/members', headers: {} },
     membersResponse,
   )
@@ -200,7 +208,7 @@ test('Vercel admin routes reach the API authentication guard', async () => {
   })
 
   const landingEditorResponse = createResponse()
-  await adminHandler(
+  await apiHandler(
     {
       method: 'PUT',
       url: '/api/v1/admin/landing-content',
@@ -212,14 +220,14 @@ test('Vercel admin routes reach the API authentication guard', async () => {
   assert.equal(landingEditorResponse.statusCode, 401)
 
   const visitPlansResponse = createResponse()
-  await adminVisitorPlansHandler(
+  await apiHandler(
     { method: 'GET', url: '/api/v1/admin/visitor-plans', headers: {} },
     visitPlansResponse,
   )
   assert.equal(visitPlansResponse.statusCode, 401)
 
   const visitorReplyResponse = createResponse()
-  await adminVisitorPlanReplyHandler(
+  await apiHandler(
     {
       method: 'POST',
       url: '/api/v1/admin/visitor-plans/123e4567-e89b-12d3-a456-426614174000/reply',
@@ -238,7 +246,7 @@ test('Vercel admin routes reach the API authentication guard', async () => {
     '/landing-media-upload-url',
   ]) {
     const response = createResponse()
-    await adminHandler(
+    await apiHandler(
       {
         method: route === '/landing-media-upload-url' ? 'POST' : 'GET',
         url: `/api/v1/admin${route}`,
@@ -251,7 +259,7 @@ test('Vercel admin routes reach the API authentication guard', async () => {
   }
 
   const uploadResponse = createResponse()
-  await adminHandler(
+  await apiHandler(
     {
       method: 'POST',
       url: '/api/v1/admin/sermon-upload',
@@ -263,7 +271,7 @@ test('Vercel admin routes reach the API authentication guard', async () => {
   assert.equal(uploadResponse.statusCode, 401)
 
   const accountResponse = createResponse()
-  await adminHandler(
+  await apiHandler(
     {
       method: 'POST',
       url: '/api/v1/admin/members',
@@ -275,7 +283,7 @@ test('Vercel admin routes reach the API authentication guard', async () => {
   assert.equal(accountResponse.statusCode, 401)
 
   const memberImportResponse = createResponse()
-  await adminHandler(
+  await apiHandler(
     {
       method: 'POST',
       url: '/api/v1/admin/members/import',
@@ -347,7 +355,7 @@ test('public visit planner rejects invalid requests before database access', asy
 
 test('Vercel API route allows authenticated frontend preflight requests', async () => {
   const response = createResponse()
-  await authHandler(
+  await apiHandler(
     {
       method: 'OPTIONS',
       url: '/api/v1/admin/business-submissions/ad-1/status',
@@ -367,7 +375,7 @@ test('Vercel API route allows authenticated frontend preflight requests', async 
 
 test('Vercel API allows the deployed frontend origin', async () => {
   const response = createResponse()
-  await authHandler(
+  await apiHandler(
     {
       method: 'OPTIONS',
       url: '/api/v1/auth/login',
@@ -388,7 +396,7 @@ test('Vercel API allows the deployed frontend origin', async () => {
 
 test('Vercel API allows the frontend dev server on port 5174', async () => {
   const response = createResponse()
-  await authHandler(
+  await apiHandler(
     {
       method: 'OPTIONS',
       url: '/api/v1/auth/login',

@@ -1,7 +1,8 @@
 # Daystar Connect API
 
-The Node.js API for Daystar Connect. Vercel serves versioned endpoints through
-catch-all functions for root, auth, and admin routes under `api/v1/`.
+The Node.js API for Daystar Connect. Vercel rewrites every `/api/v1` request
+through one serverless function, which dispatches requests to the matching API
+route.
 
 ## Local development
 
@@ -170,4 +171,4 @@ matching account must also exist in Supabase Auth with phone/email password
 sign-in enabled.
 
 The Vercel configuration includes the backend's JSON data files in its API
-functions.
+function.

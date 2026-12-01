@@ -5,44 +5,18 @@
       "schedule": "0 23 * * *"
     }
   ],
+  "rewrites": [
+    {
+      "source": "/api/v1",
+      "destination": "/api/index?__path=/api/v1"
+    },
+    {
+      "source": "/api/v1/:daystarInternalRoute*",
+      "destination": "/api/index?__path=/api/v1/:daystarInternalRoute*"
+    }
+  ],
   "functions": {
-    "api/v1/[...route].js": {
-      "includeFiles": "data/**"
-    },
-    "api/v1/bible/[...route].js": {
-      "includeFiles": "data/**"
-    },
-    "api/v1/auth/[...route].js": {
-      "includeFiles": "data/**"
-    },
-    "api/v1/admin/[...route].js": {
-      "includeFiles": "data/**"
-    },
-    "api/v1/admin/member-applications/[id]/review.js": {
-      "includeFiles": "data/**"
-    },
-    "api/v1/admin/members/[id].js": {
-      "includeFiles": "data/**"
-    },
-    "api/v1/admin/business-submissions/[id]/status.js": {
-      "includeFiles": "data/**"
-    },
-    "api/v1/admin/visitor-plans.js": {
-      "includeFiles": "data/**"
-    },
-    "api/v1/admin/visitor-plans/[id].js": {
-      "includeFiles": "data/**"
-    },
-    "api/v1/admin/visitor-plans/[id]/reply.js": {
-      "includeFiles": "data/**"
-    },
-    "api/v1/service-photos/saved.js": {
-      "includeFiles": "data/**"
-    },
-    "api/v1/profile/[...route].js": {
-      "includeFiles": "data/**"
-    },
-    "api/v1/profile/gallery/upload-url.js": {
+    "api/index.js": {
       "includeFiles": "data/**"
     }
   }
