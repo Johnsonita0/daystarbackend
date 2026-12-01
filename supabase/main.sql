@@ -158,7 +158,7 @@ end;
 $$;
 
 revoke all on schema main from public, anon, authenticated, service_role;
-grant usage on schema main to authenticated, service_role;
+grant usage on schema main to anon, authenticated, service_role;
 
 revoke all privileges
   on table main.user_profiles, main.business_submissions, main.admin_audit_log

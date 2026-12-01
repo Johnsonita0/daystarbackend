@@ -44,7 +44,8 @@ Keep the service-role key on the server; never put it in frontend environment
 variables.
 
 Apply `supabase/main.sql` to create the database objects, and expose the `main`
-schema in the Supabase API settings. New Auth users receive a member profile
+schema in Supabase Dashboard under **Project Settings → API → Exposed schemas**.
+New Auth users receive a member profile
 automatically. Accounts are provisioned in Supabase Auth; assign `worker` or
 `admin` in `main.user_profiles` after verifying the account. The designated
 administrator ID `984d3145-f7d1-445c-ab98-ff089a09c595` is granted the admin
@@ -56,13 +57,20 @@ has access to the application tables; only it can execute the business-advert
 review function. After applying the SQL, verify the designated admin profile:
 
 ```sql
-select id, role, status
-from main.user_profiles
-where id = '984d3145-f7d1-445c-ab98-ff089a09c595';
+select
+  (select id from main.user_profiles
+   where id = '984d3145-f7d1-445c-ab98-ff089a09c595') as admin_id,
+  (select role from main.user_profiles
+   where id = '984d3145-f7d1-445c-ab98-ff089a09c595') as role,
+  (select status from main.user_profiles
+   where id = '984d3145-f7d1-445c-ab98-ff089a09c595') as status,
+  has_schema_privilege('authenticated', 'main', 'USAGE') as authenticated_schema_usage,
+  has_table_privilege('authenticated', 'main.user_profiles', 'SELECT') as profile_select_grant;
 ```
 
-The result should show `admin` and `active`. The matching account must also
-exist in Supabase Auth with phone/email password sign-in enabled.
+The result should show `admin`, `active`, and both grant checks as `true`. The
+matching account must also exist in Supabase Auth with phone/email password
+sign-in enabled.
 
 The Vercel configuration includes the backend's JSON data files in its API
 functions.
