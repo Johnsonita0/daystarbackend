@@ -29,9 +29,16 @@ Without Supabase configuration, local business submissions are stored in
 - `GET /api/v1/dashboard`
 - `GET /api/v1/businesses` with optional `search` and `category` query values
 - `POST /api/v1/business-submissions`
+- `POST /api/v1/member-applications` for the public application-only form
 - `GET /api/v1/content?type=sermon|sunday_school|devotional|announcement`
 - `GET /api/v1/live-stream` and `GET /api/v1/advertisements`
-- Admin-only member search/profile updates at `/api/v1/admin/members`
+- Admin-only member search, account creation, and profile updates at `/api/v1/admin/members`
+- Admin-only CSV member account import at `/api/v1/admin/members/import`
+- Admin-only application review at `/api/v1/admin/member-applications`
+- Admin-only signed sermon uploads at `/api/v1/admin/sermon-upload`
+- First-login password setup at `/api/v1/auth/change-password`
+- Member profile photos and private personal galleries at `/api/v1/profile`
+- Media department service photos and member saves at `/api/v1/service-photos`
 - Admin-only department and membership management at `/api/v1/admin/departments`
 - Admin-only parish advert management at `/api/v1/admin/ads`
 - Admin-only content publishing at `/api/v1/admin/content`
@@ -50,25 +57,60 @@ deployed frontend origin. Enable phone/password sign-in in Supabase Auth.
 Keep the service-role key on the server; never put it in frontend environment
 variables.
 
-Apply `supabase/main.sql` to create the database objects, then run
-`supabase/admin_login_grants.sql` to expose `main` to PostgREST, reapply the app
-grants, and activate the designated admin profile. If the project-level API
-settings override the database role setting, also add `main` under
-**Project Settings → API → Exposed schemas**. New Auth users receive a member
-profile automatically. Accounts are provisioned in Supabase Auth; assign
-`worker` or `admin` in `main.user_profiles` after verifying the account. The
-designated administrator ID `984d3145-f7d1-445c-ab98-ff089a09c595` is granted
-the admin role by `supabase/main.sql`; applying that script updates an existing
-profile or assigns the role when that Auth user is created later.
+Apply `supabase/main.sql`, then run `supabase/admin_login_grants.sql` and
+`supabase/admin_management.sql` in the Supabase SQL Editor. Ensure `main` is
+also listed under **Project Settings → API → Exposed schemas**. The first
+migration makes non-admin profiles pending by default without changing
+existing active profiles; the management migration adds membership
+applications, first-login password flags, sermon metadata, photo galleries,
+and Storage buckets with image and media size limits.
 
-After the first two SQL scripts, apply `supabase/admin_management.sql` to add
-parish adverts, published content, departments and positions, and live stream
-settings. All admin management routes require a verified active admin session
-and the backend service-role key. Department Head and Executive are positions
-inside a department; they do not grant global account privileges. YouTube and
-public Facebook streams can be embedded; Instagram Live is presented as an
-external link because Instagram does not provide a dependable public live
-iframe embed.
+Disable public user sign-up in **Authentication → Settings → User Signups**,
+while keeping the required email/phone password sign-in providers enabled.
+`/register` stores an application only; it does not create an Auth user or
+dashboard. An administrator must approve an application or create an account
+directly. The backend then creates a Supabase Auth user with a generated
+temporary password, activates the profile, and returns that password only to
+the authenticated administrator once. The administrator must share it
+privately with the member; on first sign-in, the member must choose a new
+password before accessing the workspace. Keep `SUPABASE_SERVICE_ROLE_KEY`
+private on the backend.
+
+Administrators can copy the `/register` application link from **Members** and
+share it with prospective members. For bulk provisioning, upload a CSV with
+`displayName,email,phone,role` columns (role is optional and defaults to
+`member`), up to 50 rows and 64 KB per file. Each row needs a full name and an
+email address or international phone. Valid rows are provisioned with
+temporary passwords; the admin downloads the generated credentials CSV and
+shares each login privately. Failed and skipped rows are listed in the import
+report; no email is sent automatically.
+
+Sermons may be uploaded directly to Supabase Storage (audio/video, maximum
+50 MB) or linked from Google Drive. Google Drive files must be shared with
+“Anyone with the link” for playback and downloads to work for members. The
+bucket is public so published audio/video can play and download across
+devices; do not upload private or restricted recordings. All admin management
+routes require a verified active admin session and the backend service-role
+key. Department Head and Executive are positions inside a department; they do
+not grant global account privileges. YouTube and public Facebook streams can
+be embedded; Instagram Live is presented as an external link because Instagram
+does not provide a dependable public live iframe embed.
+
+Members can set a profile photo and upload photos to a private personal
+gallery. Personal gallery images are served with short-lived signed URLs.
+Service photos are published by active members of a department named `Media`
+(or an administrator); all active members can save those photos to their
+account, where saved items appear in the dashboard carousel. Profile and
+service photos are public parish content; private member gallery uploads are
+not. The `profile-photos` and `service-gallery` buckets are public; the
+`member-gallery` bucket is private. All three accept JPEG, PNG, and WebP files
+up to 10 MB per image.
+
+New Auth users receive a profile automatically, but profiles remain pending
+until an administrator provisions and activates the account. The designated
+administrator ID `984d3145-f7d1-445c-ab98-ff089a09c595` is granted the admin
+role by `supabase/main.sql`; applying that script updates an existing profile
+or assigns the role when that Auth user is created later.
 
 Authenticated users can read only their own profile. The backend service role
 has access to the application tables; only it can execute the business-advert

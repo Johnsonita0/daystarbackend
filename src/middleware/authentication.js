@@ -10,6 +10,9 @@ export async function requireAuthenticatedUser(request) {
 
 export async function requireRole(request, role) {
   const user = await requireAuthenticatedUser(request)
+  if (user.mustChangePassword) {
+    throw new HttpError(403, 'Set a new password before accessing your Daystar workspace.')
+  }
   if (user.role !== role) throw new HttpError(403, 'You do not have permission to access this page.')
   return user
 }
@@ -24,5 +27,8 @@ export async function requireMember(request) {
   if (!hasAnySupabaseConfig && !process.env.VERCEL) return null
 
   const user = await requireAuthenticatedUser(request)
+  if (user.mustChangePassword) {
+    throw new HttpError(403, 'Set a new password before accessing your Daystar workspace.')
+  }
   return user.id
 }

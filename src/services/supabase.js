@@ -84,3 +84,47 @@ export async function supabaseRestRequest(resource, {
     throw new HttpError(502, 'The parish database is temporarily unavailable.')
   }
 }
+
+export async function supabaseAuthAdminRequest(path, {
+  method = 'POST',
+  body,
+} = {}) {
+  const { url, serviceRoleKey } = getSupabaseConfig()
+
+  try {
+    return await fetch(`${url}/auth/v1/admin/${path}`, {
+      method,
+      headers: {
+        apikey: serviceRoleKey,
+        authorization: `Bearer ${serviceRoleKey}`,
+        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+      },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    })
+  } catch (error) {
+    console.error('Supabase Auth Admin request failed:', error)
+    throw new HttpError(502, 'Account management is temporarily unavailable.')
+  }
+}
+
+export async function supabaseStorageRequest(path, {
+  method = 'POST',
+  body,
+} = {}) {
+  const { url, serviceRoleKey } = getSupabaseConfig()
+
+  try {
+    return await fetch(`${url}/storage/v1${path}`, {
+      method,
+      headers: {
+        apikey: serviceRoleKey,
+        authorization: `Bearer ${serviceRoleKey}`,
+        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+      },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    })
+  } catch (error) {
+    console.error('Supabase Storage request failed:', error)
+    throw new HttpError(502, 'Sermon media storage is temporarily unavailable.')
+  }
+}

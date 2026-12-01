@@ -5,13 +5,19 @@ import {
   createAdminAd,
   createAdminContent,
   createAdminDepartment,
+  createAdminMember,
+  createMemberApplication,
+  createSermonUploadUrl,
   getAdminLiveStream,
   getPublicLiveStream,
+  importAdminMembers,
   listAdminAds,
   listAdminContent,
   listAdminDepartments,
+  listMemberApplications,
   listPublishedContent,
   removeDepartmentMember,
+  reviewMemberApplication,
   searchAdminMembers,
   updateAdminAdStatus,
   updateAdminContentStatus,
@@ -19,8 +25,20 @@ import {
   updateAdminMember,
 } from '../services/admin-management.js'
 import { getAdminDashboard, reviewBusinessAd } from '../services/admin.js'
-import { refreshSession, signIn, signOut } from '../services/auth.js'
+import { changeOwnPassword, refreshSession, signIn, signOut } from '../services/auth.js'
 import { listAdvertisements } from '../services/businesses.js'
+import {
+  createMemberGalleryPhoto,
+  createMemberGalleryUploadUrl,
+  createProfilePhotoUploadUrl,
+  createServicePhoto,
+  createServicePhotoUploadUrl,
+  listMemberGalleryPhotos,
+  listServicePhotos,
+  removeSavedServicePhoto,
+  saveProfilePhoto,
+  saveServicePhoto,
+} from '../services/gallery.js'
 import { requireAuthenticatedUser, requireMember, requireRole } from '../middleware/authentication.js'
 import { HttpError, readJsonBody, sendJson } from '../utils/http.js'
 
@@ -34,6 +52,22 @@ export async function handleV1Route(request, response, requestUrl) {
   if (requestUrl.pathname === '/api/v1/auth/me' && request.method === 'GET') {
     const user = await requireAuthenticatedUser(request)
     sendJson(response, 200, { data: user })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/auth/change-password' && request.method === 'POST') {
+    const user = await requireAuthenticatedUser(request)
+    if (!user.mustChangePassword) {
+      throw new HttpError(409, 'This account does not require first-login password setup.')
+    }
+    const body = await readJsonBody(request)
+    if (typeof body.newPassword !== 'string' || body.newPassword.length < 12 || body.newPassword.length > 256) {
+      throw new HttpError(400, 'Choose a new password with at least 12 characters.')
+    }
+    const token = request.headers.authorization.match(/^Bearer\s+(.+)$/i)[1]
+    sendJson(response, 200, {
+      data: await changeOwnPassword(token, { id: user.id, password: body.newPassword }),
+    })
     return
   }
 
@@ -65,6 +99,96 @@ export async function handleV1Route(request, response, requestUrl) {
     return
   }
 
+  if (requestUrl.pathname === '/api/v1/member-applications' && request.method === 'POST') {
+    sendJson(response, 201, { data: await createMemberApplication(await readJsonBody(request)) })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/profile/photo-upload-url' && request.method === 'POST') {
+    const profileId = await requireMember(request)
+    sendJson(response, 201, {
+      data: await createProfilePhotoUploadUrl(await readJsonBody(request), profileId),
+    })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/profile' && request.method === 'PATCH') {
+    const profileId = await requireMember(request)
+    sendJson(response, 200, {
+      data: await saveProfilePhoto(await readJsonBody(request), profileId),
+    })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/profile/gallery' && request.method === 'GET') {
+    const profileId = await requireMember(request)
+    sendJson(response, 200, { data: await listMemberGalleryPhotos(profileId) })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/profile/gallery/upload-url' && request.method === 'POST') {
+    const profileId = await requireMember(request)
+    sendJson(response, 201, {
+      data: await createMemberGalleryUploadUrl(await readJsonBody(request), profileId),
+    })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/profile/gallery' && request.method === 'POST') {
+    const profileId = await requireMember(request)
+    sendJson(response, 201, {
+      data: await createMemberGalleryPhoto(await readJsonBody(request), profileId),
+    })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/service-photos' && request.method === 'GET') {
+    const profileId = await requireMember(request)
+    sendJson(response, 200, { data: await listServicePhotos(profileId) })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/service-photos/saved' && request.method === 'GET') {
+    const profileId = await requireMember(request)
+    const gallery = await listServicePhotos(profileId, { savedOnly: true })
+    sendJson(response, 200, { data: gallery.photos })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/service-photos/upload-url' && request.method === 'POST') {
+    const profileId = await requireMember(request)
+    sendJson(response, 201, {
+      data: await createServicePhotoUploadUrl(await readJsonBody(request), profileId),
+    })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/service-photos' && request.method === 'POST') {
+    const profileId = await requireMember(request)
+    sendJson(response, 201, {
+      data: await createServicePhoto(await readJsonBody(request), profileId),
+    })
+    return
+  }
+
+  const savedServicePhoto = requestUrl.pathname.match(
+    /^\/api\/v1\/service-photos\/([0-9a-f-]{36})\/save$/i,
+  )
+  if (savedServicePhoto && request.method === 'POST') {
+    const profileId = await requireMember(request)
+    sendJson(response, 200, {
+      data: await saveServicePhoto(savedServicePhoto[1], profileId),
+    })
+    return
+  }
+  if (savedServicePhoto && request.method === 'DELETE') {
+    const profileId = await requireMember(request)
+    sendJson(response, 200, {
+      data: await removeSavedServicePhoto(savedServicePhoto[1], profileId),
+    })
+    return
+  }
+
   if (requestUrl.pathname === '/api/v1/live-stream' && request.method === 'GET') {
     sendJson(response, 200, { data: await getPublicLiveStream() })
     return
@@ -82,6 +206,43 @@ export async function handleV1Route(request, response, requestUrl) {
       data: await searchAdminMembers(
         requestUrl.searchParams.get('search') || '',
         requestUrl.searchParams.get('limit') || '30',
+      ),
+    })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/admin/members/import' && request.method === 'POST') {
+    await requireRole(request, 'admin')
+    sendJson(response, 200, {
+      data: await importAdminMembers(await readJsonBody(request, 128 * 1024)),
+    })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/admin/members' && request.method === 'POST') {
+    await requireRole(request, 'admin')
+    sendJson(response, 201, {
+      data: await createAdminMember(await readJsonBody(request)),
+    })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/admin/member-applications' && request.method === 'GET') {
+    await requireRole(request, 'admin')
+    sendJson(response, 200, { data: await listMemberApplications() })
+    return
+  }
+
+  const memberApplicationReview = requestUrl.pathname.match(
+    /^\/api\/v1\/admin\/member-applications\/([0-9a-f-]{36})\/review$/i,
+  )
+  if (memberApplicationReview && request.method === 'PATCH') {
+    const admin = await requireRole(request, 'admin')
+    sendJson(response, 200, {
+      data: await reviewMemberApplication(
+        memberApplicationReview[1],
+        await readJsonBody(request),
+        admin.id,
       ),
     })
     return
@@ -172,6 +333,14 @@ export async function handleV1Route(request, response, requestUrl) {
     return
   }
 
+  if (requestUrl.pathname === '/api/v1/admin/sermon-upload' && request.method === 'POST') {
+    await requireRole(request, 'admin')
+    sendJson(response, 201, {
+      data: await createSermonUploadUrl(await readJsonBody(request)),
+    })
+    return
+  }
+
   const adminContent = requestUrl.pathname.match(
     /^\/api\/v1\/admin\/content\/([0-9a-f-]{36})\/status$/i,
   )
@@ -228,6 +397,9 @@ export async function handleV1Route(request, response, requestUrl) {
     requestUrl.pathname === '/api/v1/dashboard' ||
     requestUrl.pathname === '/api/v1/businesses' ||
     requestUrl.pathname === '/api/v1/business-submissions' ||
+    requestUrl.pathname === '/api/v1/member-applications' ||
+    requestUrl.pathname.startsWith('/api/v1/profile') ||
+    requestUrl.pathname.startsWith('/api/v1/service-photos') ||
     requestUrl.pathname === '/api/v1/advertisements' ||
     requestUrl.pathname === '/api/v1/content' ||
     requestUrl.pathname === '/api/v1/live-stream' ||

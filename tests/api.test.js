@@ -90,7 +90,13 @@ test('Vercel admin routes reach the API authentication guard', async () => {
     error: 'Sign in is required.',
   })
 
-  for (const route of ['/departments', '/ads', '/content', '/live-stream']) {
+  for (const route of [
+    '/departments',
+    '/ads',
+    '/content',
+    '/live-stream',
+    '/member-applications',
+  ]) {
     const response = createResponse()
     await adminHandler(
       { method: 'GET', url: `/api/v1/admin${route}`, headers: {} },
@@ -98,6 +104,57 @@ test('Vercel admin routes reach the API authentication guard', async () => {
     )
     assert.equal(response.statusCode, 401, `${route} should require an administrator`)
   }
+
+  const uploadResponse = createResponse()
+  await adminHandler(
+    {
+      method: 'POST',
+      url: '/api/v1/admin/sermon-upload',
+      headers: {},
+      async *[Symbol.asyncIterator]() {},
+    },
+    uploadResponse,
+  )
+  assert.equal(uploadResponse.statusCode, 401)
+
+  const accountResponse = createResponse()
+  await adminHandler(
+    {
+      method: 'POST',
+      url: '/api/v1/admin/members',
+      headers: {},
+      async *[Symbol.asyncIterator]() {},
+    },
+    accountResponse,
+  )
+  assert.equal(accountResponse.statusCode, 401)
+
+  const memberImportResponse = createResponse()
+  await adminHandler(
+    {
+      method: 'POST',
+      url: '/api/v1/admin/members/import',
+      headers: {},
+      async *[Symbol.asyncIterator]() {},
+    },
+    memberImportResponse,
+  )
+  assert.equal(memberImportResponse.statusCode, 401)
+})
+
+test('public membership submissions validate without creating an account', async () => {
+  const response = createResponse()
+  const request = {
+    method: 'POST',
+    url: '/api/v1/member-applications',
+    headers: {},
+    async *[Symbol.asyncIterator]() {
+      yield Buffer.from(JSON.stringify({ displayName: 'Ada' }))
+    },
+  }
+  await apiHandler(request, response)
+  assert.equal(response.statusCode, 400)
+  assert.match(JSON.parse(response.body).error, /email address or an international phone number/)
 })
 
 test('public parish content route validates its content type', async () => {

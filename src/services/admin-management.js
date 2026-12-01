@@ -1,3 +1,4 @@
+import { randomBytes, randomUUID } from 'node:crypto'
 import { HttpError } from '../utils/http.js'
 import {
   validateContentPost,
@@ -5,14 +6,25 @@ import {
   validateDepartment,
   validateDepartmentPosition,
   validateLiveStream,
+  validateMemberAccount,
+  validateMemberImport,
+  validateMemberApplication,
+  validateMemberApplicationDecision,
   validateMemberUpdate,
   validateParishAd,
+  validateSermonUpload,
   validateUuid,
 } from '../validators/admin.js'
-import { getSupabaseConfig, supabaseRestRequest } from './supabase.js'
+import {
+  getSupabaseConfig,
+  supabaseAuthAdminRequest,
+  supabaseRestRequest,
+  supabaseStorageRequest,
+} from './supabase.js'
 
-const profileFields = 'id,display_name,phone,email,role,status,created_at,updated_at'
+const profileFields = 'id,display_name,phone,email,avatar_url,role,status,must_change_password,created_at,updated_at'
 const publicContentTypes = new Set(['sermon', 'sunday_school', 'devotional', 'announcement'])
+const sermonMediaBucket = 'sermon-media'
 
 async function readRows(response, message, { notFound = false } = {}) {
   if (!response.ok) {
@@ -34,11 +46,265 @@ function rowsToMembers(rows) {
     displayName: row.display_name,
     phone: row.phone,
     email: row.email,
+    avatarUrl: row.avatar_url,
     role: row.role,
     status: row.status,
+    mustChangePassword: row.must_change_password === true,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }))
+}
+
+async function responseJson(response, message) {
+  try {
+    return await response.json()
+  } catch {
+    throw new HttpError(502, message)
+  }
+}
+
+async function deleteAuthUser(userId) {
+  const response = await supabaseAuthAdminRequest(`users/${encodeURIComponent(userId)}`, {
+    method: 'DELETE',
+  })
+  if (!response.ok) {
+    console.error('Supabase Auth user cleanup failed with status:', response.status)
+  }
+}
+
+async function createProvisionedMember(account) {
+  const temporaryPassword = randomBytes(24).toString('base64url')
+  const createResponse = await supabaseAuthAdminRequest('users', {
+    body: {
+      ...(account.email ? { email: account.email, email_confirm: true } : {}),
+      ...(account.phone ? { phone: account.phone, phone_confirm: true } : {}),
+      password: temporaryPassword,
+      user_metadata: {
+        display_name: account.display_name,
+        full_name: account.display_name,
+      },
+    },
+  })
+
+  if (!createResponse.ok) {
+    if ([409, 422].includes(createResponse.status)) {
+      throw new HttpError(409, 'An account already uses that email address or phone number.')
+    }
+    console.error('Supabase Auth account creation failed with status:', createResponse.status)
+    throw new HttpError(502, 'The member account could not be created.')
+  }
+
+  const authData = await responseJson(createResponse, 'The member account could not be created.')
+  const authUser = authData.user || authData
+  if (!authUser.id) throw new HttpError(502, 'Supabase returned an invalid member account.')
+
+  try {
+    const profileResponse = await supabaseRestRequest('user_profiles', {
+      method: 'PATCH',
+      query: { id: `eq.${authUser.id}` },
+      body: {
+        display_name: account.display_name,
+        email: account.email,
+        phone: account.phone,
+        role: account.role,
+        status: 'active',
+        must_change_password: true,
+        updated_at: new Date().toISOString(),
+      },
+      prefer: 'return=representation',
+    })
+    const rows = await readRows(profileResponse, 'The member account profile could not be activated.')
+    if (!rows[0]) throw new HttpError(502, 'The new member profile could not be activated.')
+    return { member: rowsToMembers(rows)[0], temporaryPassword }
+  } catch (error) {
+    try {
+      await deleteAuthUser(authUser.id)
+    } catch (cleanupError) {
+      console.error('Supabase Auth account cleanup failed:', cleanupError)
+    }
+    throw error
+  }
+}
+
+async function updateApplicationStatus(id, expectedStatus, changes) {
+  const response = await supabaseRestRequest('member_applications', {
+    method: 'PATCH',
+    query: { id: `eq.${id}`, status: `eq.${expectedStatus}` },
+    body: changes,
+    prefer: 'return=representation',
+  })
+  return readRows(response, 'The membership application could not be updated.')
+}
+
+async function resetApplicationForRetry(id) {
+  try {
+    const rows = await updateApplicationStatus(id, 'processing', {
+      status: 'pending_review',
+      reviewed_by: null,
+    })
+    if (!rows[0]) {
+      console.error('Membership application could not be returned to the review queue.')
+    }
+  } catch (error) {
+    console.error('Membership application recovery failed:', error)
+  }
+}
+
+export async function createMemberApplication(body) {
+  const application = validateMemberApplication(body)
+  const response = await supabaseRestRequest('member_applications', {
+    method: 'POST',
+    body: application,
+    prefer: 'return=representation',
+  })
+  const rows = await readRows(response, 'Your membership application could not be submitted.')
+  return { id: rows[0].id, status: rows[0].status }
+}
+
+export async function listMemberApplications() {
+  const response = await supabaseRestRequest('member_applications', {
+    query: {
+      select: 'id,display_name,email,phone,message,status,created_at',
+      status: 'eq.pending_review',
+      order: 'created_at.asc',
+      limit: '100',
+    },
+  })
+  return readRows(response, 'Membership applications could not be loaded.')
+}
+
+export async function createAdminMember(body) {
+  return createProvisionedMember(validateMemberAccount(body))
+}
+
+export async function importAdminMembers(body) {
+  const rows = validateMemberImport(body)
+  const results = []
+  let stopAfterCurrentRow = false
+
+  for (const row of rows) {
+    if (row.error) {
+      results.push({ rowNumber: row.rowNumber, status: 'failed', error: row.error })
+      continue
+    }
+    if (stopAfterCurrentRow) {
+      results.push({
+        rowNumber: row.rowNumber,
+        status: 'not_attempted',
+        error: 'Not attempted because account creation stopped after a service error.',
+      })
+      continue
+    }
+
+    try {
+      const provisioned = await createProvisionedMember(row.account)
+      results.push({
+        rowNumber: row.rowNumber,
+        status: 'created',
+        member: provisioned.member,
+        temporaryPassword: provisioned.temporaryPassword,
+      })
+    } catch (error) {
+      const isClientError = error instanceof HttpError && error.statusCode < 500
+      if (!isClientError) {
+        console.error('Member CSV import stopped after an account creation error:', error)
+        stopAfterCurrentRow = true
+      }
+      results.push({
+        rowNumber: row.rowNumber,
+        status: 'failed',
+        error: error instanceof HttpError
+          ? error.message
+          : 'Account creation failed because of a server error.',
+      })
+    }
+  }
+
+  const createdCount = results.filter((result) => result.status === 'created').length
+  return {
+    createdCount,
+    failedCount: results.length - createdCount,
+    results,
+  }
+}
+
+export async function reviewMemberApplication(applicationId, body, actorId) {
+  const id = validateUuid(applicationId, 'Application ID')
+  const { decision, role } = validateMemberApplicationDecision(body)
+
+  if (decision === 'reject') {
+    const rows = await updateApplicationStatus(id, 'pending_review', {
+      status: 'rejected',
+      reviewed_by: actorId,
+      reviewed_at: new Date().toISOString(),
+    })
+    if (!rows[0]) throw new HttpError(409, 'That application is no longer waiting for review.')
+    return { application: rows[0], account: null }
+  }
+
+  const claimRows = await updateApplicationStatus(id, 'pending_review', {
+    status: 'processing',
+    reviewed_by: actorId,
+  })
+  const application = claimRows[0]
+  if (!application) throw new HttpError(409, 'That application is no longer waiting for review.')
+
+  let provisioned
+  try {
+    provisioned = await createProvisionedMember({
+      display_name: application.display_name,
+      email: application.email,
+      phone: application.phone,
+      role,
+    })
+    const rows = await updateApplicationStatus(id, 'processing', {
+      status: 'approved',
+      auth_user_id: provisioned.member.id,
+      reviewed_by: actorId,
+      reviewed_at: new Date().toISOString(),
+    })
+    if (!rows[0]) throw new HttpError(409, 'The application status changed before activation completed.')
+    return {
+      application: rows[0],
+      account: provisioned.member,
+      temporaryPassword: provisioned.temporaryPassword,
+    }
+  } catch (error) {
+    if (provisioned?.member?.id) {
+      try {
+        await deleteAuthUser(provisioned.member.id)
+      } catch (cleanupError) {
+        console.error('Supabase Auth account rollback failed:', cleanupError)
+      }
+    }
+    await resetApplicationForRetry(id)
+    throw error
+  }
+}
+
+export async function createSermonUploadUrl(body) {
+  const file = validateSermonUpload(body)
+  const { url, anonKey } = getSupabaseConfig({ requireAnonKey: true })
+  const mediaPath = `${randomUUID()}${file.extension}`
+  const storagePath = `/${sermonMediaBucket}/${mediaPath}`
+  const response = await supabaseStorageRequest(`/object/upload/sign${storagePath}`)
+  if (!response.ok) {
+    console.error('Supabase signed upload URL request failed with status:', response.status)
+    throw new HttpError(502, 'A sermon upload link could not be created.')
+  }
+  const signedData = await responseJson(response, 'A sermon upload link could not be created.')
+  if (typeof signedData.url !== 'string') {
+    throw new HttpError(502, 'Supabase returned an invalid sermon upload link.')
+  }
+
+  return {
+    uploadUrl: new URL(signedData.url.replace(/^\/+/, ''), `${url}/storage/v1/`).toString(),
+    mediaPath,
+    mediaType: file.mediaType,
+    mediaMimeType: file.mimeType,
+    publicApiKey: anonKey,
+    publicUrl: `${url}/storage/v1/object/public/${sermonMediaBucket}/${mediaPath}`,
+  }
 }
 
 export async function searchAdminMembers(search = '', limitValue = '30') {
@@ -53,6 +319,7 @@ export async function searchAdminMembers(search = '', limitValue = '30') {
   const limit = Math.min(parsedLimit, 100)
   const baseQuery = {
     select: profileFields,
+    status: 'neq.pending',
     order: 'created_at.desc',
     limit: String(limit),
   }
@@ -225,7 +492,7 @@ export async function listAdminContent(contentType) {
   }
   const response = await supabaseRestRequest('parish_content', {
     query: {
-      select: 'id,content_type,title,body,scripture_reference,status,created_at,updated_at,published_at',
+      select: 'id,content_type,title,body,scripture_reference,media_type,media_source,media_url,media_path,media_mime_type,status,created_at,updated_at,published_at',
       ...(contentType ? { content_type: `eq.${contentType}` } : {}),
       order: 'created_at.desc',
       limit: '100',
@@ -240,18 +507,44 @@ export async function listPublishedContent(contentType) {
   }
   const response = await supabaseRestRequest('parish_content', {
     query: {
-      select: 'id,content_type,title,body,scripture_reference,published_at',
+      select: 'id,content_type,title,body,scripture_reference,media_type,media_source,media_url,media_path,media_mime_type,published_at',
       content_type: `eq.${contentType}`,
       status: 'eq.published',
       order: 'published_at.desc',
       limit: '50',
     },
   })
-  return readRows(response, 'Published parish content could not be loaded.')
+  const rows = await readRows(response, 'Published parish content could not be loaded.')
+  return rows.map((row) => {
+    if (row.media_source === 'google_drive' && row.media_url) {
+      const id = row.media_url.match(/\/file\/d\/([a-zA-Z0-9_-]+)/)?.[1]
+      return {
+        ...row,
+        media_embed_url: id ? `https://drive.google.com/file/d/${id}/preview` : null,
+        media_download_url: id
+          ? `https://drive.google.com/uc?export=download&id=${encodeURIComponent(id)}`
+          : null,
+      }
+    }
+    if (row.media_source === 'supabase' && row.media_url) {
+      const downloadUrl = new URL(row.media_url)
+      downloadUrl.searchParams.set('download', 'true')
+      return {
+        ...row,
+        media_embed_url: null,
+        media_download_url: downloadUrl.toString(),
+      }
+    }
+    return { ...row, media_embed_url: null, media_download_url: null }
+  })
 }
 
 export async function createAdminContent(body, actorId) {
   const content = validateContentPost(body)
+  if (content.media_source === 'supabase') {
+    const { url } = getSupabaseConfig()
+    content.media_url = `${url}/storage/v1/object/public/${sermonMediaBucket}/${content.media_path}`
+  }
   const response = await supabaseRestRequest('parish_content', {
     method: 'POST',
     body: { ...content, created_by: actorId },

@@ -7,10 +7,23 @@ create table if not exists main.user_profiles (
   display_name text not null,
   phone text unique,
   email text unique,
+  avatar_url text,
   role text not null default 'member' check (role in ('admin', 'worker', 'member')),
-  status text not null default 'active' check (status in ('active', 'suspended')),
-  created_at timestamptz not null default now()
+  status text not null default 'pending',
+  must_change_password boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
 );
+
+alter table main.user_profiles
+  add column if not exists must_change_password boolean not null default false,
+  add column if not exists updated_at timestamptz not null default now(),
+  add column if not exists avatar_url text;
+alter table main.user_profiles alter column status set default 'pending';
+alter table main.user_profiles drop constraint if exists user_profiles_status_check;
+alter table main.user_profiles
+  add constraint user_profiles_status_check
+  check (status in ('pending', 'active', 'suspended'));
 
 alter table main.user_profiles enable row level security;
 
@@ -29,7 +42,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  insert into main.user_profiles (id, display_name, phone, email, role)
+  insert into main.user_profiles (id, display_name, phone, email, role, status)
   values (
     new.id,
     coalesce(
@@ -43,6 +56,10 @@ begin
     case
       when new.id = '984d3145-f7d1-445c-ab98-ff089a09c595'::uuid then 'admin'
       else 'member'
+    end,
+    case
+      when new.id = '984d3145-f7d1-445c-ab98-ff089a09c595'::uuid then 'active'
+      else 'pending'
     end
   )
   on conflict (id) do nothing;
@@ -55,7 +72,7 @@ create trigger daystar_user_profile_created
   after insert on auth.users
   for each row execute function main.handle_auth_user_created();
 
-insert into main.user_profiles (id, display_name, phone, email, role)
+insert into main.user_profiles (id, display_name, phone, email, role, status)
 select
   users.id,
   coalesce(
@@ -69,12 +86,16 @@ select
   case
     when users.id = '984d3145-f7d1-445c-ab98-ff089a09c595'::uuid then 'admin'
     else 'member'
+  end,
+  case
+    when users.id = '984d3145-f7d1-445c-ab98-ff089a09c595'::uuid then 'active'
+    else 'pending'
   end
 from auth.users as users
 on conflict (id) do nothing;
 
 update main.user_profiles
-set role = 'admin'
+set role = 'admin', status = 'active', must_change_password = false
 where id = '984d3145-f7d1-445c-ab98-ff089a09c595'::uuid;
 
 create table if not exists main.business_submissions (

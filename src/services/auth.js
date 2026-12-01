@@ -33,6 +33,9 @@ async function requestAuth(path, { method = 'GET', body, accessToken, invalidMes
 
   if (!response.ok) {
     if (response.status === 429) throw new HttpError(429, 'Too many attempts. Please wait and try again.')
+    if (method === 'PUT' && path === 'user' && [400, 422].includes(response.status)) {
+      throw new HttpError(400, 'The new password does not meet the account security requirements.')
+    }
     if ([400, 401, 403].includes(response.status)) {
       throw new HttpError(401, invalidMessage ?? 'Your session is invalid or has expired. Sign in again.')
     }
@@ -46,7 +49,7 @@ async function requestAuth(path, { method = 'GET', body, accessToken, invalidMes
 async function getProfile(userId, accessToken) {
   const response = await supabaseAuthenticatedRestRequest('user_profiles', {
     query: {
-      select: 'id,display_name,phone,email,role,status',
+      select: 'id,display_name,phone,email,role,status,must_change_password,avatar_url',
       id: `eq.${userId}`,
       limit: '1',
     },
@@ -69,6 +72,9 @@ async function getProfile(userId, accessToken) {
   if (!profile || !['admin', 'worker', 'member'].includes(profile.role)) {
     throw new HttpError(403, 'Your Daystar role is not set up. Contact the parish administrator.')
   }
+  if (profile.status === 'pending') {
+    throw new HttpError(403, 'Your Daystar account is awaiting administrator approval.')
+  }
   if (profile.status !== 'active') {
     throw new HttpError(403, 'Your Daystar account is not active. Contact the parish administrator.')
   }
@@ -79,6 +85,8 @@ async function getProfile(userId, accessToken) {
     phone: profile.phone,
     email: profile.email,
     role: profile.role,
+    mustChangePassword: profile.must_change_password === true,
+    avatarUrl: profile.avatar_url,
   }
 }
 
@@ -137,4 +145,45 @@ export async function refreshSession(refreshToken) {
 export async function signOut(accessToken) {
   if (!accessToken) return
   await requestAuth('logout', { method: 'POST', accessToken })
+}
+
+export async function changeOwnPassword(accessToken, user) {
+  const { url, serviceRoleKey } = getSupabaseConfig()
+  const response = await requestAuth('user', {
+    method: 'PUT',
+    body: { password: user.password },
+    accessToken,
+    invalidMessage: 'Your session has expired. Sign in again.',
+  })
+
+  if (!response.id) throw new HttpError(502, 'The password update returned an invalid response.')
+
+  let profileResponse
+  try {
+    profileResponse = await fetch(`${url}/rest/v1/user_profiles?id=eq.${encodeURIComponent(user.id)}`, {
+      method: 'PATCH',
+      headers: {
+        apikey: serviceRoleKey,
+        authorization: `Bearer ${serviceRoleKey}`,
+        'accept-profile': 'main',
+        'content-profile': 'main',
+        'content-type': 'application/json',
+        prefer: 'return=minimal',
+      },
+      body: JSON.stringify({
+        must_change_password: false,
+        updated_at: new Date().toISOString(),
+      }),
+    })
+  } catch (error) {
+    console.error('Supabase password-change flag update failed:', error)
+    throw new HttpError(502, 'Your password changed, but account setup could not be completed. Contact the parish administrator.')
+  }
+
+  if (!profileResponse.ok) {
+    console.error('Supabase password-change flag update failed with status:', profileResponse.status)
+    throw new HttpError(502, 'Your password changed, but account setup could not be completed. Contact the parish administrator.')
+  }
+
+  return { id: user.id, mustChangePassword: false }
 }
