@@ -1,0 +1,34 @@
+[
+  {
+    "name": "Ada Styles",
+    "category": "Fashion",
+    "categoryLabel": "Fashion & design",
+    "initials": "AS",
+    "tone": "rose",
+    "detail": "Ready-to-wear and thoughtful tailoring"
+  },
+  {
+    "name": "Daily Bread",
+    "category": "Food",
+    "categoryLabel": "Cakes & catering",
+    "initials": "DB",
+    "tone": "gold",
+    "detail": "Fresh cakes, small chops and more"
+  },
+  {
+    "name": "BrightTech",
+    "category": "Technology",
+    "categoryLabel": "Technology",
+    "initials": "BT",
+    "tone": "blue",
+    "detail": "Repairs and digital services"
+  },
+  {
+    "name": "Grace Homes",
+    "category": "Property",
+    "categoryLabel": "Property",
+    "initials": "GH",
+    "tone": "green",
+    "detail": "Property support and home services"
+  }
+]

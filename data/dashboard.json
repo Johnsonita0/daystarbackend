@@ -1,0 +1,31 @@
+{
+  "announcement": {
+    "title": "Sunday worship & service update",
+    "summary": "Join us this Sunday as we gather together in worship."
+  },
+  "events": [
+    {
+      "month": "DEC",
+      "day": "06",
+      "tag": "SUNDAY SERVICE",
+      "title": "Sunday Celebration Service",
+      "location": "Main auditorium",
+      "time": "Sunday · 8:00 AM",
+      "tone": "blue"
+    },
+    {
+      "month": "DEC",
+      "day": "10",
+      "tag": "WEEKLY GATHERING",
+      "title": "Midweek Communion Service",
+      "location": "Main auditorium",
+      "time": "Thursday · 6:00 PM",
+      "tone": "teal"
+    }
+  ],
+  "scripture": {
+    "text": "For we walk by faith, not by sight.",
+    "reference": "2 Corinthians 5:7",
+    "translation": "NIV"
+  }
+}

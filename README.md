@@ -1,1 +1,44 @@
-# daystarbackend
+# Daystar Connect API
+
+The Node.js API for Daystar Connect. Vercel routes API requests through one
+catch-all serverless function at `api/[...route].js`.
+
+## Local development
+
+```powershell
+npm run dev
+```
+
+The API listens on port `3000` by default. Copy `.env.example` to `.env` to
+override the port or configure CORS and Supabase. Run the tests with:
+
+```powershell
+npm test
+```
+
+Without Supabase configuration, local business submissions are stored in
+`data/business-submissions.json`. Dashboard and directory sample data is in
+`data/`.
+
+## API routes
+
+- `GET /api/v1/health`
+- `GET /api/v1/dashboard`
+- `GET /api/v1/businesses` with optional `search` and `category` query values
+- `POST /api/v1/business-submissions`
+
+Production business submissions require a Supabase-authenticated member
+bearer token and configured database storage. The frontend is a separate
+repository and must use this API's base URL.
+
+## Vercel and Supabase
+
+Use the repository root as the Vercel project root. Configure
+`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `CORS_ORIGINS` in the Vercel
+environment. `CORS_ORIGINS` should contain the deployed frontend origin.
+Keep the service-role key on the server; never put it in frontend environment
+variables.
+
+Apply `supabase/main.sql` to create the database objects, and expose the `main`
+schema in the Supabase API settings. The Vercel configuration includes the
+backend's JSON data files in the single API function.
