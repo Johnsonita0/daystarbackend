@@ -9,6 +9,9 @@
     "api/v1/admin/[...route].js": {
       "includeFiles": "data/**"
     },
+    "api/v1/admin/member-applications/[id]/review.js": {
+      "includeFiles": "data/**"
+    },
     "api/v1/admin/business-submissions/[id]/status.js": {
       "includeFiles": "data/**"
     }

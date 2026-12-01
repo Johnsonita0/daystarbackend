@@ -3,6 +3,7 @@ import test from 'node:test'
 import apiHandler from '../api/v1/[...route].js'
 import authHandler from '../api/v1/auth/[...route].js'
 import adminHandler from '../api/v1/admin/[...route].js'
+import memberApplicationReviewHandler from '../api/v1/admin/member-applications/[id]/review.js'
 import adminStatusHandler from '../api/v1/admin/business-submissions/[id]/status.js'
 
 function createResponse() {
@@ -76,6 +77,21 @@ test('Vercel admin routes reach the API authentication guard', async () => {
 
   assert.equal(statusResponse.statusCode, 401)
   assert.deepEqual(JSON.parse(statusResponse.body), {
+    error: 'Sign in is required.',
+  })
+
+  const memberApplicationReviewResponse = createResponse()
+  await memberApplicationReviewHandler(
+    {
+      method: 'PATCH',
+      url: '/api/v1/admin/member-applications/123e4567-e89b-12d3-a456-426614174000/review',
+      headers: {},
+    },
+    memberApplicationReviewResponse,
+  )
+
+  assert.equal(memberApplicationReviewResponse.statusCode, 401)
+  assert.deepEqual(JSON.parse(memberApplicationReviewResponse.body), {
     error: 'Sign in is required.',
   })
 
