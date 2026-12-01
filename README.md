@@ -11,8 +11,9 @@ npm run dev
 
 The API listens on port `3000` by default. Copy `.env.example` to `.env` to
 override the port or configure CORS and Supabase; the npm start/dev scripts
-load that file when it exists. Set the Supabase anon and service-role keys in
-`.env` for local sign-in and database features. Run the tests with:
+load that file when it exists. Set the Supabase publishable/anon key in `.env`
+for sign-in and the service-role key for server-side database features. Run
+the tests with:
 
 ```powershell
 npm test
@@ -45,14 +46,10 @@ variables.
 Apply `supabase/main.sql` to create the database objects, and expose the `main`
 schema in the Supabase API settings. New Auth users receive a member profile
 automatically. Accounts are provisioned in Supabase Auth; assign `worker` or
-`admin` in `main.user_profiles` after verifying the account. The first
-administrator can be assigned with:
-
-```sql
-update main.user_profiles
-set role = 'admin'
-where email = 'admin@example.com';
-```
+`admin` in `main.user_profiles` after verifying the account. The designated
+administrator ID `984d3145-f7d1-445c-ab98-ff089a09c595` is granted the admin
+role by `supabase/main.sql`; applying that script updates an existing profile
+or assigns the role when that Auth user is created later.
 
 The Vercel configuration includes the backend's JSON data files in the single
 API function.

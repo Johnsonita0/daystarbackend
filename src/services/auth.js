@@ -1,9 +1,9 @@
 import { HttpError } from '../utils/http.js'
 import { validateLoginCredentials } from '../validators/auth.js'
-import { getSupabaseConfig, supabaseRestRequest } from './supabase.js'
+import { getSupabaseConfig, supabaseAuthenticatedRestRequest } from './supabase.js'
 
 function authConfig() {
-  return getSupabaseConfig({ requireAnonKey: true })
+  return getSupabaseConfig({ requireAnonKey: true, requireServiceRoleKey: false })
 }
 
 async function requestAuth(path, { method = 'GET', body, accessToken, invalidMessage } = {}) {
@@ -43,13 +43,14 @@ async function requestAuth(path, { method = 'GET', body, accessToken, invalidMes
   return payload
 }
 
-async function getProfile(userId) {
-  const response = await supabaseRestRequest('user_profiles', {
+async function getProfile(userId, accessToken) {
+  const response = await supabaseAuthenticatedRestRequest('user_profiles', {
     query: {
       select: 'id,display_name,phone,email,role,status',
       id: `eq.${userId}`,
       limit: '1',
     },
+    accessToken,
   })
 
   if (!response.ok) {
@@ -106,7 +107,7 @@ export async function signIn(body) {
   })
 
   if (!authResponse.user?.id) throw new HttpError(502, 'Authentication returned an invalid account.')
-  const user = await getProfile(authResponse.user.id)
+  const user = await getProfile(authResponse.user.id, authResponse.access_token)
   return createSession(authResponse, user)
 }
 
@@ -116,7 +117,7 @@ export async function getSignedInUser(accessToken) {
     invalidMessage: 'Your session has expired. Sign in again.',
   })
   if (!authUser.id) throw new HttpError(401, 'Your session is invalid. Sign in again.')
-  return getProfile(authUser.id)
+  return getProfile(authUser.id, accessToken)
 }
 
 export async function refreshSession(refreshToken) {
@@ -129,7 +130,7 @@ export async function refreshSession(refreshToken) {
     invalidMessage: 'Your session has expired. Sign in again.',
   })
   if (!authResponse.user?.id) throw new HttpError(401, 'Your session is invalid. Sign in again.')
-  const user = await getProfile(authResponse.user.id)
+  const user = await getProfile(authResponse.user.id, authResponse.access_token)
   return createSession(authResponse, user)
 }
 

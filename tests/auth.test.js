@@ -34,7 +34,7 @@ test('login authenticates with Supabase and returns the assigned profile role', 
   }
   process.env.SUPABASE_URL = 'https://daystar.example'
   process.env.SUPABASE_ANON_KEY = 'test-anon-key'
-  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key'
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY
 
   const requests = []
   t.mock.method(globalThis, 'fetch', async (input, options) => {
@@ -69,7 +69,8 @@ test('login authenticates with Supabase and returns the assigned profile role', 
     assert.equal(session.user.role, 'admin')
     assert.equal(session.accessToken, 'access-token')
     assert.equal(session.refreshToken, 'refresh-token')
-    assert.equal(requests[1].options.headers.authorization, 'Bearer test-service-role-key')
+    assert.equal(requests[1].options.headers.apikey, 'test-anon-key')
+    assert.equal(requests[1].options.headers.authorization, 'Bearer access-token')
   } finally {
     for (const [key, value] of Object.entries(savedEnvironment)) {
       if (value === undefined) delete process.env[key]

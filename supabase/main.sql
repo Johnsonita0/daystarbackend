@@ -24,7 +24,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  insert into main.user_profiles (id, display_name, phone, email)
+  insert into main.user_profiles (id, display_name, phone, email, role)
   values (
     new.id,
     coalesce(
@@ -34,7 +34,11 @@ begin
       'Daystar member'
     ),
     nullif(new.phone, ''),
-    nullif(new.email, '')
+    nullif(new.email, ''),
+    case
+      when new.id = '984d3145-f7d1-445c-ab98-ff089a09c595'::uuid then 'admin'
+      else 'member'
+    end
   );
   return new;
 end;
@@ -55,9 +59,17 @@ select
     'Daystar member'
   ),
   nullif(users.phone, ''),
-  nullif(users.email, '')
+  nullif(users.email, ''),
+  case
+    when users.id = '984d3145-f7d1-445c-ab98-ff089a09c595'::uuid then 'admin'
+    else 'member'
+  end
 from auth.users as users
 on conflict (id) do nothing;
+
+update main.user_profiles
+set role = 'admin'
+where id = '984d3145-f7d1-445c-ab98-ff089a09c595'::uuid;
 
 create table if not exists main.business_submissions (
   id uuid primary key default gen_random_uuid(),
