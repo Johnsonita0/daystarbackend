@@ -78,6 +78,37 @@ test('Vercel admin routes reach the API authentication guard', async () => {
   assert.deepEqual(JSON.parse(statusResponse.body), {
     error: 'Sign in is required.',
   })
+
+  const membersResponse = createResponse()
+  await adminHandler(
+    { method: 'GET', url: '/api/v1/admin/members', headers: {} },
+    membersResponse,
+  )
+
+  assert.equal(membersResponse.statusCode, 401)
+  assert.deepEqual(JSON.parse(membersResponse.body), {
+    error: 'Sign in is required.',
+  })
+
+  for (const route of ['/departments', '/ads', '/content', '/live-stream']) {
+    const response = createResponse()
+    await adminHandler(
+      { method: 'GET', url: `/api/v1/admin${route}`, headers: {} },
+      response,
+    )
+    assert.equal(response.statusCode, 401, `${route} should require an administrator`)
+  }
+})
+
+test('public parish content route validates its content type', async () => {
+  const response = createResponse()
+  await apiHandler(
+    { method: 'GET', url: '/api/v1/content?type=unknown', headers: {} },
+    response,
+  )
+
+  assert.equal(response.statusCode, 400)
+  assert.match(JSON.parse(response.body).error, /supported parish content type/)
 })
 
 test('Vercel API route allows authenticated frontend preflight requests', async () => {
@@ -96,6 +127,7 @@ test('Vercel API route allows authenticated frontend preflight requests', async 
 
   assert.equal(response.statusCode, 204)
   assert.match(response.headers['access-control-allow-methods'], /PATCH/)
+  assert.match(response.headers['access-control-allow-methods'], /DELETE/)
   assert.match(response.headers['access-control-allow-headers'], /Authorization/)
 })
 

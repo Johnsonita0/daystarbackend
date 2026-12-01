@@ -79,27 +79,58 @@ export async function listAdvertisements() {
       throw new HttpError(503, 'Advertisement storage is not configured.')
     }
 
-    const response = await supabaseRestRequest('business_submissions', {
-      query: {
-        select: 'id,business_name,category,description,submitted_at',
-        status: 'eq.approved',
-        order: 'submitted_at.desc',
-        limit: '6',
-      },
-    })
-    if (!response.ok) {
-      console.error('Supabase advertisement lookup failed with status:', response.status)
+    const [submissionResponse, adminAdResponse] = await Promise.all([
+      supabaseRestRequest('business_submissions', {
+        query: {
+          select: 'id,business_name,category,description,submitted_at',
+          status: 'eq.approved',
+          order: 'submitted_at.desc',
+          limit: '6',
+        },
+      }),
+      supabaseRestRequest('parish_ads', {
+        query: {
+          select: 'id,title,category,description,target_url,created_at',
+          status: 'eq.active',
+          order: 'created_at.desc',
+          limit: '6',
+        },
+      }),
+    ])
+    if (!submissionResponse.ok || !adminAdResponse.ok) {
+      console.error(
+        'Supabase advertisement lookup failed with status:',
+        submissionResponse.status,
+        adminAdResponse.status,
+      )
       throw new HttpError(502, 'Advertisements could not be loaded.')
     }
 
-    const submissions = await response.json()
-    return submissions.map((submission) => ({
-      id: submission.id,
-      title: submission.business_name,
-      category: submission.category,
-      description: submission.description,
-      publishedAt: submission.submitted_at,
-    }))
+    const [submissions, adminAds] = await Promise.all([
+      submissionResponse.json(),
+      adminAdResponse.json(),
+    ])
+    return [
+      ...adminAds.map((ad) => ({
+        id: ad.id,
+        title: ad.title,
+        category: ad.category,
+        description: ad.description,
+        publishedAt: ad.created_at,
+        link: ad.target_url,
+        source: 'admin',
+      })),
+      ...submissions.map((submission) => ({
+        id: submission.id,
+        title: submission.business_name,
+        category: submission.category,
+        description: submission.description,
+        publishedAt: submission.submitted_at,
+        source: 'member',
+      })),
+    ]
+      .sort((left, right) => new Date(right.publishedAt) - new Date(left.publishedAt))
+      .slice(0, 6)
   }
 
   const businesses = await listBusinesses({ limit: 6 })
