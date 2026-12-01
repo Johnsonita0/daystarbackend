@@ -26,6 +26,7 @@ import { sendChurchEmail } from './transactional-email.js'
 const profileFields = 'id,display_name,phone,email,worker_id,avatar_url,role,status,must_change_password,created_at,updated_at'
 const publicContentTypes = new Set(['sermon', 'sunday_school', 'devotional', 'announcement'])
 const sermonMediaBucket = 'sermon-media'
+const landingMediaBucket = 'landing-media'
 
 async function readRows(response, message, { notFound = false } = {}) {
   if (!response.ok) {
@@ -605,7 +606,7 @@ export async function listPublishedContent(contentType) {
           : null,
       }
     }
-    if (row.media_source === 'supabase' && row.media_url) {
+    if (row.media_source === 'supabase' && row.media_url && row.media_type !== 'image') {
       const downloadUrl = new URL(row.media_url)
       downloadUrl.searchParams.set('download', 'true')
       return {
@@ -622,7 +623,8 @@ export async function createAdminContent(body, actorId) {
   const content = validateContentPost(body)
   if (content.media_source === 'supabase') {
     const { url } = getSupabaseConfig()
-    content.media_url = `${url}/storage/v1/object/public/${sermonMediaBucket}/${content.media_path}`
+    const bucket = content.media_type === 'image' ? landingMediaBucket : sermonMediaBucket
+    content.media_url = `${url}/storage/v1/object/public/${bucket}/${content.media_path}`
   }
   const response = await supabaseRestRequest('parish_content', {
     method: 'POST',

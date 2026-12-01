@@ -327,10 +327,31 @@ export function validateContentPost(body) {
     media_mime_type: null,
   }
   const hasMedia = Boolean(body.mediaSource || body.mediaUrl || body.mediaPath || body.mediaType)
-  if (hasMedia && body.contentType !== 'sermon') {
-    throw new HttpError(400, 'Audio and video files can only be attached to sermons.')
-  }
-  if (hasMedia) {
+  if (hasMedia && body.contentType === 'announcement') {
+    const mimeType = typeof body.mediaMimeType === 'string' ? body.mediaMimeType.toLowerCase() : ''
+    const extension = imageTypes[mimeType]
+    const path = typeof body.mediaPath === 'string' ? body.mediaPath : ''
+    const pathMatch = path.match(/^([0-9a-f-]{36})(\.[a-z0-9]{2,5})$/i)
+    if (
+      body.mediaType !== 'image'
+      || body.mediaSource !== 'supabase'
+      || !extension
+      || !pathMatch
+      || !uuidPattern.test(pathMatch[1])
+      || pathMatch[2].toLowerCase() !== extension
+    ) {
+      throw new HttpError(400, 'Upload a JPEG, PNG, or WebP announcement image before saving this content.')
+    }
+    media = {
+      media_type: 'image',
+      media_source: 'supabase',
+      media_url: null,
+      media_path: path,
+      media_mime_type: mimeType,
+    }
+  } else if (hasMedia && body.contentType !== 'sermon') {
+    throw new HttpError(400, 'Images can only be attached to announcements; audio and video can only be attached to sermons.')
+  } else if (hasMedia) {
     if (!['audio', 'video'].includes(body.mediaType)) {
       throw new HttpError(400, 'Choose audio or video for the sermon media type.')
     }

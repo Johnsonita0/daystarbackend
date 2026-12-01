@@ -73,6 +73,11 @@ migrations. It adds worker IDs, landing content storage, visitor requests and
 reply tracking, and the public `landing-media` bucket. This migration must be
 applied before deploying code that reads `user_profiles.worker_id`.
 
+To enable image attachments on announcements, run
+`supabase/announcement_images.sql` after `supabase/feature_updates.sql`. It
+updates the parish-content constraint to allow JPEG, PNG, and WebP files from
+the existing public `landing-media` bucket.
+
 Disable public user sign-up in **Authentication → Settings → User Signups**,
 while keeping the required email/phone password sign-in providers enabled.
 `/register` stores an application only; it does not create an Auth user or

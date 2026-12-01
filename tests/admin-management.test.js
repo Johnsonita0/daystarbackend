@@ -12,7 +12,7 @@ import {
   validateMemberUpdate,
   validateParishAd,
 } from '../src/validators/admin.js'
-import { updateAdminMember } from '../src/services/admin-management.js'
+import { createAdminContent, updateAdminMember } from '../src/services/admin-management.js'
 
 test('member updates permit only member or worker account roles', () => {
   const changes = validateMemberUpdate({
@@ -147,6 +147,57 @@ test('parish content and live stream inputs are validated', () => {
     }),
     /Instagram profile or live stream/,
   )
+})
+
+test('announcement images are validated and saved from the landing-media bucket', async (t) => {
+  const savedEnvironment = {
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+  }
+  process.env.SUPABASE_URL = 'https://daystar.example'
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key'
+
+  const image = {
+    contentType: 'announcement',
+    title: 'Sunday service',
+    body: 'Join us this Sunday.',
+    status: 'published',
+    mediaType: 'image',
+    mediaSource: 'supabase',
+    mediaPath: '123e4567-e89b-12d3-a456-426614174000.jpg',
+    mediaMimeType: 'image/jpeg',
+  }
+  const validated = validateContentPost(image)
+  assert.equal(validated.media_type, 'image')
+  assert.equal(validated.media_path, image.mediaPath)
+  assert.throws(
+    () => validateContentPost({ ...image, mediaPath: '123e4567-e89b-12d3-a456-426614174000.png' }),
+    /announcement image/,
+  )
+  assert.throws(
+    () => validateContentPost({ ...image, contentType: 'devotional' }),
+    /only be attached to announcements/,
+  )
+
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
+    assert.match(String(input), /\/rest\/v1\/parish_content$/)
+    const body = JSON.parse(options.body)
+    assert.equal(
+      body.media_url,
+      'https://daystar.example/storage/v1/object/public/landing-media/123e4567-e89b-12d3-a456-426614174000.jpg',
+    )
+    return Response.json([body])
+  })
+
+  try {
+    const created = await createAdminContent(image, '123e4567-e89b-12d3-a456-426614174001')
+    assert.equal(created.media_type, 'image')
+  } finally {
+    for (const [key, value] of Object.entries(savedEnvironment)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  }
 })
 
 test('membership forms require contact details and normalize submitted values', () => {
