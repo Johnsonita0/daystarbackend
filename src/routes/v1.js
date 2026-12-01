@@ -68,6 +68,15 @@ import {
 } from '../services/gallery.js'
 import { requireAuthenticatedUser, requireMember, requireRole } from '../middleware/authentication.js'
 import { HttpError, readJsonBody, sendJson } from '../utils/http.js'
+import {
+  listAdminOfferingAccounts,
+  listOfferingAccounts,
+  listPaystackBanks,
+  resolvePaystackAccount,
+  saveOfferingAccount,
+  updateOfferingAccount,
+  getOfferingSetupStatus,
+} from '../services/offering.js'
 
 export async function handleV1Route(request, response, requestUrl) {
   if (requestUrl.pathname === '/api/v1/auth/login' && request.method === 'POST') {
@@ -341,6 +350,58 @@ export async function handleV1Route(request, response, requestUrl) {
 
   if (requestUrl.pathname === '/api/v1/live-stream' && request.method === 'GET') {
     sendJson(response, 200, { data: await getPublicLiveStream() })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/offering/status' && request.method === 'GET') {
+    sendJson(response, 200, { data: getOfferingSetupStatus() })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/offering/accounts' && request.method === 'GET') {
+    sendJson(response, 200, { data: await listOfferingAccounts() })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/offering/banks' && request.method === 'GET') {
+    await requireRole(request, 'admin')
+    sendJson(response, 200, { data: await listPaystackBanks() })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/offering/verify-account' && request.method === 'POST') {
+    await requireRole(request, 'admin')
+    sendJson(response, 200, {
+      data: await resolvePaystackAccount(await readJsonBody(request)),
+    })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/admin/offering/accounts' && request.method === 'GET') {
+    await requireRole(request, 'admin')
+    sendJson(response, 200, { data: await listAdminOfferingAccounts() })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/admin/offering/accounts' && request.method === 'POST') {
+    await requireRole(request, 'admin')
+    sendJson(response, 201, {
+      data: await saveOfferingAccount(await readJsonBody(request)),
+    })
+    return
+  }
+
+  const adminOfferingAccount = requestUrl.pathname.match(
+    /^\/api\/v1\/admin\/offering\/accounts\/([0-9a-f-]{36})$/i,
+  )
+  if (adminOfferingAccount && request.method === 'PATCH') {
+    await requireRole(request, 'admin')
+    sendJson(response, 200, {
+      data: await updateOfferingAccount(
+        adminOfferingAccount[1],
+        await readJsonBody(request),
+      ),
+    })
     return
   }
 

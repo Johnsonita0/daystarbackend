@@ -61,6 +61,12 @@ deployed frontend origin. Enable phone/password sign-in in Supabase Auth.
 Keep the service-role key on the server; never put it in frontend environment
 variables.
 
+Configure `PAYSTACK_SECRET_KEY` in the backend to enable bank-list lookup and
+live account-name verification for the Offering accounts feature. Apply
+`supabase/offering_accounts.sql` after the existing migrations. Only
+administrators can add or hide Offering accounts; Paystack must resolve both
+the account number and account name before an account is published.
+
 Apply `supabase/main.sql`, then run `supabase/admin_login_grants.sql` and
 `supabase/admin_management.sql` in the Supabase SQL Editor. Ensure `main` is
 also listed under **Project Settings → API → Exposed schemas**. The first
