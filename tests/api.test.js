@@ -4,11 +4,11 @@ import apiHandler from '../api/v1/[...route].js'
 import authHandler from '../api/v1/auth/[...route].js'
 import adminHandler from '../api/v1/admin/[...route].js'
 import profileHandler from '../api/v1/profile/[...route].js'
+import profileGalleryUploadHandler from '../api/v1/profile/gallery/upload-url.js'
 import memberApplicationReviewHandler from '../api/v1/admin/member-applications/[id]/review.js'
 import adminMemberHandler from '../api/v1/admin/members/[id].js'
 import adminStatusHandler from '../api/v1/admin/business-submissions/[id]/status.js'
 import savedServicePhotosHandler from '../api/v1/service-photos/saved.js'
-import adminLandingContentHandler from '../api/v1/admin/landing-content.js'
 import adminVisitorPlansHandler from '../api/v1/admin/visitor-plans.js'
 import adminVisitorPlanReplyHandler from '../api/v1/admin/visitor-plans/[id]/reply.js'
 
@@ -65,7 +65,6 @@ test('Vercel profile route serves nested photo APIs through the member auth guar
   try {
     for (const { method, url } of [
       { method: 'GET', url: '/api/v1/profile/gallery' },
-      { method: 'POST', url: '/api/v1/profile/gallery/upload-url' },
       { method: 'POST', url: '/api/v1/profile/photo-upload-url' },
     ]) {
       const response = createResponse()
@@ -79,6 +78,18 @@ test('Vercel profile route serves nested photo APIs through the member auth guar
         error: 'Sign in is required.',
       })
     }
+
+    const uploadUrlResponse = createResponse()
+    await profileGalleryUploadHandler(
+      {
+        method: 'POST',
+        url: '/api/v1/profile/gallery/upload-url',
+        headers: {},
+        async *[Symbol.asyncIterator]() {},
+      },
+      uploadUrlResponse,
+    )
+    assert.equal(uploadUrlResponse.statusCode, 401)
   } finally {
     if (originalVercelValue === undefined) delete process.env.VERCEL
     else process.env.VERCEL = originalVercelValue
@@ -176,8 +187,13 @@ test('Vercel admin routes reach the API authentication guard', async () => {
   })
 
   const landingEditorResponse = createResponse()
-  await adminLandingContentHandler(
-    { method: 'PUT', url: '/api/v1/admin/landing-content', headers: {} },
+  await adminHandler(
+    {
+      method: 'PUT',
+      url: '/api/v1/admin/landing-content',
+      headers: {},
+      async *[Symbol.asyncIterator]() {},
+    },
     landingEditorResponse,
   )
   assert.equal(landingEditorResponse.statusCode, 401)

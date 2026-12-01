@@ -18,9 +18,6 @@
     "api/v1/admin/business-submissions/[id]/status.js": {
       "includeFiles": "data/**"
     },
-    "api/v1/admin/landing-content.js": {
-      "includeFiles": "data/**"
-    },
     "api/v1/admin/visitor-plans.js": {
       "includeFiles": "data/**"
     },
@@ -34,6 +31,9 @@
       "includeFiles": "data/**"
     },
     "api/v1/profile/[...route].js": {
+      "includeFiles": "data/**"
+    },
+    "api/v1/profile/gallery/upload-url.js": {
       "includeFiles": "data/**"
     }
   }
