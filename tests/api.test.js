@@ -323,3 +323,21 @@ test('Vercel API allows the deployed frontend origin', async () => {
     'https://daystar-hazel.vercel.app',
   )
 })
+
+test('Vercel API allows the frontend dev server on port 5174', async () => {
+  const response = createResponse()
+  await authHandler(
+    {
+      method: 'OPTIONS',
+      url: '/api/v1/auth/login',
+      headers: {
+        origin: 'http://localhost:5174',
+        'access-control-request-headers': 'content-type',
+      },
+    },
+    response,
+  )
+
+  assert.equal(response.statusCode, 204)
+  assert.equal(response.headers['access-control-allow-origin'], 'http://localhost:5174')
+})
