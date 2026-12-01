@@ -3,6 +3,7 @@ import test from 'node:test'
 import apiHandler from '../api/v1/[...route].js'
 import authHandler from '../api/v1/auth/[...route].js'
 import adminHandler from '../api/v1/admin/[...route].js'
+import profileHandler from '../api/v1/profile/[...route].js'
 import memberApplicationReviewHandler from '../api/v1/admin/member-applications/[id]/review.js'
 import adminMemberHandler from '../api/v1/admin/members/[id].js'
 import adminStatusHandler from '../api/v1/admin/business-submissions/[id]/status.js'
@@ -56,6 +57,32 @@ test('Vercel auth route returns an API validation response for login', async () 
   assert.deepEqual(JSON.parse(response.body), {
     error: 'Request body must be valid JSON.',
   })
+})
+
+test('Vercel profile route serves nested photo APIs through the member auth guard', async () => {
+  const originalVercelValue = process.env.VERCEL
+  process.env.VERCEL = '1'
+  try {
+    for (const { method, url } of [
+      { method: 'GET', url: '/api/v1/profile/gallery' },
+      { method: 'POST', url: '/api/v1/profile/gallery/upload-url' },
+      { method: 'POST', url: '/api/v1/profile/photo-upload-url' },
+    ]) {
+      const response = createResponse()
+      await profileHandler(
+        { method, url, headers: {}, async *[Symbol.asyncIterator]() {} },
+        response,
+      )
+
+      assert.equal(response.statusCode, 401, `${method} ${url} should require a member`)
+      assert.deepEqual(JSON.parse(response.body), {
+        error: 'Sign in is required.',
+      })
+    }
+  } finally {
+    if (originalVercelValue === undefined) delete process.env.VERCEL
+    else process.env.VERCEL = originalVercelValue
+  }
 })
 
 test('Vercel admin routes reach the API authentication guard', async () => {
@@ -179,10 +206,16 @@ test('Vercel admin routes reach the API authentication guard', async () => {
     '/content',
     '/live-stream',
     '/member-applications',
+    '/landing-media-upload-url',
   ]) {
     const response = createResponse()
     await adminHandler(
-      { method: 'GET', url: `/api/v1/admin${route}`, headers: {} },
+      {
+        method: route === '/landing-media-upload-url' ? 'POST' : 'GET',
+        url: `/api/v1/admin${route}`,
+        headers: {},
+        async *[Symbol.asyncIterator]() {},
+      },
       response,
     )
     assert.equal(response.statusCode, 401, `${route} should require an administrator`)
