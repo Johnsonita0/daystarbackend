@@ -4,6 +4,11 @@ const defaultOrigins = [
   'http://localhost:4173',
   'http://127.0.0.1:4173',
 ]
+const deployedFrontendOrigins = ['https://daystar-hazel.vercel.app']
+const configuredOrigins = (process.env.CORS_ORIGINS ?? defaultOrigins.join(','))
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean)
 
 const port = Number(process.env.PORT ?? 3000)
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -12,10 +17,5 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 
 export const config = {
   port,
-  allowedOrigins: new Set(
-    (process.env.CORS_ORIGINS ?? defaultOrigins.join(','))
-      .split(',')
-      .map((origin) => origin.trim())
-      .filter(Boolean),
-  ),
+  allowedOrigins: new Set([...configuredOrigins, ...deployedFrontendOrigins]),
 }

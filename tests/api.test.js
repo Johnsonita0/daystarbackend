@@ -98,3 +98,24 @@ test('Vercel API route allows authenticated frontend preflight requests', async 
   assert.match(response.headers['access-control-allow-methods'], /PATCH/)
   assert.match(response.headers['access-control-allow-headers'], /Authorization/)
 })
+
+test('Vercel API allows the deployed frontend origin', async () => {
+  const response = createResponse()
+  await authHandler(
+    {
+      method: 'OPTIONS',
+      url: '/api/v1/auth/login',
+      headers: {
+        origin: 'https://daystar-hazel.vercel.app',
+        'access-control-request-headers': 'content-type',
+      },
+    },
+    response,
+  )
+
+  assert.equal(response.statusCode, 204)
+  assert.equal(
+    response.headers['access-control-allow-origin'],
+    'https://daystar-hazel.vercel.app',
+  )
+})
