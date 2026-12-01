@@ -1,7 +1,7 @@
 # Daystar Connect API
 
-The Node.js API for Daystar Connect. Vercel routes API requests through one
-catch-all serverless function at `api/v1/[...route].js`.
+The Node.js API for Daystar Connect. Vercel serves versioned endpoints through
+catch-all functions for root, auth, and admin routes under `api/v1/`.
 
 ## Local development
 
@@ -51,5 +51,18 @@ administrator ID `984d3145-f7d1-445c-ab98-ff089a09c595` is granted the admin
 role by `supabase/main.sql`; applying that script updates an existing profile
 or assigns the role when that Auth user is created later.
 
-The Vercel configuration includes the backend's JSON data files in the single
-API function.
+Authenticated users can read only their own profile. The backend service role
+has access to the application tables; only it can execute the business-advert
+review function. After applying the SQL, verify the designated admin profile:
+
+```sql
+select id, role, status
+from main.user_profiles
+where id = '984d3145-f7d1-445c-ab98-ff089a09c595';
+```
+
+The result should show `admin` and `active`. The matching account must also
+exist in Supabase Auth with phone/email password sign-in enabled.
+
+The Vercel configuration includes the backend's JSON data files in its API
+functions.

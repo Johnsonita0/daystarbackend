@@ -1,3 +1,5 @@
+begin;
+
 create schema if not exists main;
 
 create table if not exists main.user_profiles (
@@ -11,6 +13,9 @@ create table if not exists main.user_profiles (
 );
 
 alter table main.user_profiles enable row level security;
+
+create index if not exists user_profiles_role_status_idx
+  on main.user_profiles (role, status);
 
 drop policy if exists user_profiles_select_self on main.user_profiles;
 create policy user_profiles_select_self
@@ -39,7 +44,8 @@ begin
       when new.id = '984d3145-f7d1-445c-ab98-ff089a09c595'::uuid then 'admin'
       else 'member'
     end
-  );
+  )
+  on conflict (id) do nothing;
   return new;
 end;
 $$;
@@ -49,7 +55,7 @@ create trigger daystar_user_profile_created
   after insert on auth.users
   for each row execute function main.handle_auth_user_created();
 
-insert into main.user_profiles (id, display_name, phone, email)
+insert into main.user_profiles (id, display_name, phone, email, role)
 select
   users.id,
   coalesce(
@@ -83,6 +89,9 @@ create table if not exists main.business_submissions (
 
 alter table main.business_submissions enable row level security;
 
+create index if not exists business_submissions_status_submitted_at_idx
+  on main.business_submissions (status, submitted_at desc);
+
 create table if not exists main.admin_audit_log (
   id uuid primary key default gen_random_uuid(),
   actor_id uuid not null references main.user_profiles (id),
@@ -94,6 +103,9 @@ create table if not exists main.admin_audit_log (
 );
 
 alter table main.admin_audit_log enable row level security;
+
+create index if not exists admin_audit_log_actor_occurred_at_idx
+  on main.admin_audit_log (actor_id, occurred_at desc);
 
 create or replace function main.review_business_submission(
   p_actor_id uuid,
@@ -108,12 +120,12 @@ as $$
 declare
   reviewed_submission main.business_submissions;
 begin
-  if p_status not in ('approved', 'rejected') then
+  if p_status is null or p_status not in ('approved', 'rejected') then
     raise exception 'Unsupported business submission status.'
       using errcode = '22023';
   end if;
 
-  if not exists (
+  if p_actor_id is null or not exists (
     select 1
     from main.user_profiles
     where id = p_actor_id and role = 'admin' and status = 'active'
@@ -145,9 +157,25 @@ begin
 end;
 $$;
 
-revoke all on function main.review_business_submission(uuid, uuid, text) from public, anon, authenticated;
-grant execute on function main.review_business_submission(uuid, uuid, text) to service_role;
-
+revoke all on schema main from public, anon, authenticated, service_role;
 grant usage on schema main to authenticated, service_role;
+
+revoke all privileges
+  on table main.user_profiles, main.business_submissions, main.admin_audit_log
+  from public, anon, authenticated, service_role;
 grant select on main.user_profiles to authenticated;
-grant all on main.user_profiles, main.business_submissions, main.admin_audit_log to service_role;
+grant all privileges
+  on table main.user_profiles, main.business_submissions, main.admin_audit_log
+  to service_role;
+
+revoke all on function main.handle_auth_user_created()
+  from public, anon, authenticated, service_role;
+grant execute on function main.handle_auth_user_created() to supabase_auth_admin;
+grant usage on schema main to supabase_auth_admin;
+
+revoke all on function main.review_business_submission(uuid, uuid, text)
+  from public, anon, authenticated, service_role;
+grant execute on function main.review_business_submission(uuid, uuid, text)
+  to service_role;
+
+commit;
