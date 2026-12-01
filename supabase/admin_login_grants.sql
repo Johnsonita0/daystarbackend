@@ -1,5 +1,7 @@
 begin;
 
+alter role authenticator set pgrst.db_schemas to 'public, graphql_public, main';
+
 do $$
 begin
   if to_regclass('main.user_profiles') is null then
@@ -79,6 +81,7 @@ revoke all on function main.review_business_submission(uuid, uuid, text)
 grant execute on function main.review_business_submission(uuid, uuid, text)
   to service_role;
 
+notify pgrst, 'reload config';
 notify pgrst, 'reload schema';
 
 commit;
