@@ -1,8 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { validateLoginCredentials } from '../src/validators/auth.js'
+import {
+  validateLoginCredentials,
+  validateSignInCodeRequest,
+  validateSignInCodeVerification,
+} from '../src/validators/auth.js'
 import { requireAuthenticatedUser } from '../src/middleware/authentication.js'
-import { signIn } from '../src/services/auth.js'
+import { requestSignInCode, signIn, verifySignInCode } from '../src/services/auth.js'
 import { HttpError } from '../src/utils/http.js'
 
 test('login accepts an email and preserves the password', () => {
@@ -16,6 +20,28 @@ test('login normalizes international phone formatting', () => {
   assert.deepEqual(
     validateLoginCredentials({ identifier: '+234 (801) 234-5678', password: 'secret' }),
     { phone: '+2348012345678', password: 'secret' },
+  )
+})
+
+test('worker IDs are accepted as login identifiers and normalized', () => {
+  assert.deepEqual(
+    validateLoginCredentials({ identifier: ' dsw-000042 ', password: 'secret' }),
+    { workerId: 'DSW-000042', password: 'secret' },
+  )
+})
+
+test('one-time sign-in codes require exactly six digits', () => {
+  assert.deepEqual(
+    validateSignInCodeRequest({ identifier: 'worker@daystar.org' }),
+    { email: 'worker@daystar.org' },
+  )
+  assert.deepEqual(
+    validateSignInCodeVerification({ identifier: 'DSW-000042', code: '123456' }),
+    { workerId: 'DSW-000042', code: '123456' },
+  )
+  assert.throws(
+    () => validateSignInCodeVerification({ identifier: 'worker@daystar.org', code: '12345' }),
+    /six-digit sign-in code/,
   )
 })
 
@@ -71,6 +97,147 @@ test('login authenticates with Supabase and returns the assigned profile role', 
     assert.equal(session.refreshToken, 'refresh-token')
     assert.equal(requests[1].options.headers.apikey, 'test-anon-key')
     assert.equal(requests[1].options.headers.authorization, 'Bearer access-token')
+  } finally {
+    for (const [key, value] of Object.entries(savedEnvironment)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  }
+})
+
+test('worker ID login authenticates using the worker email and returns the worker ID', async (t) => {
+  const savedEnvironment = {
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY,
+    SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+  }
+  process.env.SUPABASE_URL = 'https://daystar.example'
+  process.env.SUPABASE_ANON_KEY = 'test-anon-key'
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key'
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
+    const url = String(input)
+    requests.push({ url, options })
+    if (url.includes('worker_id=eq.DSW-000042')) {
+      return Response.json([{
+        email: 'worker@daystar.org',
+        phone: '+2348012345678',
+        role: 'worker',
+        status: 'active',
+      }])
+    }
+    if (url.includes('/auth/v1/token')) {
+      return Response.json({
+        access_token: 'worker-access-token',
+        refresh_token: 'worker-refresh-token',
+        expires_in: 3600,
+        user: { id: 'worker-user-id' },
+      })
+    }
+    if (url.includes('/rest/v1/user_profiles')) {
+      return Response.json([{
+        id: 'worker-user-id',
+        display_name: 'Ada Worker',
+        phone: '+2348012345678',
+        email: 'worker@daystar.org',
+        worker_id: 'DSW-000042',
+        role: 'worker',
+        status: 'active',
+      }])
+    }
+    throw new Error(`Unexpected request: ${url}`)
+  })
+
+  try {
+    const session = await signIn({ identifier: 'DSW-000042', password: 'secret' })
+    assert.deepEqual(JSON.parse(requests[1].options.body), {
+      email: 'worker@daystar.org',
+      password: 'secret',
+    })
+    assert.equal(session.user.role, 'worker')
+    assert.equal(session.user.workerId, 'DSW-000042')
+  } finally {
+    for (const [key, value] of Object.entries(savedEnvironment)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  }
+})
+
+test('sign-in code requests use Supabase Auth without creating new accounts', async (t) => {
+  const savedEnvironment = {
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY,
+  }
+  process.env.SUPABASE_URL = 'https://daystar.example'
+  process.env.SUPABASE_ANON_KEY = 'test-anon-key'
+  let requestBody
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
+    if (String(input).includes('/auth/v1/otp')) {
+      requestBody = JSON.parse(options.body)
+      return Response.json({ message_id: 'message-id' })
+    }
+    throw new Error(`Unexpected request: ${String(input)}`)
+  })
+
+  try {
+    assert.deepEqual(
+      await requestSignInCode({ identifier: 'ada@daystar.org' }),
+      { sent: true },
+    )
+    assert.deepEqual(requestBody, { email: 'ada@daystar.org', create_user: false })
+  } finally {
+    for (const [key, value] of Object.entries(savedEnvironment)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  }
+})
+
+test('phone sign-in code verification uses the SMS channel', async (t) => {
+  const savedEnvironment = {
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY,
+  }
+  process.env.SUPABASE_URL = 'https://daystar.example'
+  process.env.SUPABASE_ANON_KEY = 'test-anon-key'
+  let verificationBody
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
+    const url = String(input)
+    if (url.includes('/auth/v1/verify')) {
+      verificationBody = JSON.parse(options.body)
+      return Response.json({
+        access_token: 'phone-access-token',
+        refresh_token: 'phone-refresh-token',
+        expires_in: 3600,
+        user: { id: 'phone-user-id' },
+      })
+    }
+    if (url.includes('/rest/v1/user_profiles')) {
+      return Response.json([{
+        id: 'phone-user-id',
+        display_name: 'Ada Member',
+        phone: '+2348012345678',
+        email: null,
+        worker_id: null,
+        role: 'member',
+        status: 'active',
+      }])
+    }
+    throw new Error(`Unexpected request: ${url}`)
+  })
+
+  try {
+    const session = await verifySignInCode({
+      identifier: '+2348012345678',
+      code: '123456',
+    })
+    assert.deepEqual(verificationBody, {
+      phone: '+2348012345678',
+      token: '123456',
+      type: 'sms',
+    })
+    assert.equal(session.user.role, 'member')
   } finally {
     for (const [key, value] of Object.entries(savedEnvironment)) {
       if (value === undefined) delete process.env[key]

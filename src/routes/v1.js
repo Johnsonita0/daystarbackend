@@ -25,8 +25,24 @@ import {
   updateAdminMember,
 } from '../services/admin-management.js'
 import { getAdminDashboard, reviewBusinessAd } from '../services/admin.js'
-import { changeOwnPassword, refreshSession, signIn, signOut } from '../services/auth.js'
+import {
+  changeOwnPassword,
+  refreshSession,
+  requestSignInCode,
+  signIn,
+  signOut,
+  verifySignInCode,
+} from '../services/auth.js'
 import { listAdvertisements } from '../services/businesses.js'
+import {
+  createLandingMediaUploadUrl,
+  createVisitorPlan,
+  getLandingContent,
+  listVisitorPlans,
+  replyToVisitorPlan,
+  saveLandingContent,
+  updateVisitorPlanStatus,
+} from '../services/landing-management.js'
 import {
   createMemberGalleryPhoto,
   createMemberGalleryUploadUrl,
@@ -46,6 +62,20 @@ export async function handleV1Route(request, response, requestUrl) {
   if (requestUrl.pathname === '/api/v1/auth/login' && request.method === 'POST') {
     const session = await signIn(await readJsonBody(request))
     sendJson(response, 200, { data: session })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/auth/send-code' && request.method === 'POST') {
+    sendJson(response, 202, {
+      data: await requestSignInCode(await readJsonBody(request)),
+    })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/auth/verify-code' && request.method === 'POST') {
+    sendJson(response, 200, {
+      data: await verifySignInCode(await readJsonBody(request)),
+    })
     return
   }
 
@@ -96,6 +126,16 @@ export async function handleV1Route(request, response, requestUrl) {
     sendJson(response, 200, {
       data: await listPublishedContent(requestUrl.searchParams.get('type') || ''),
     })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/landing-content' && request.method === 'GET') {
+    sendJson(response, 200, { data: await getLandingContent() })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/visitor-plans' && request.method === 'POST') {
+    sendJson(response, 201, { data: await createVisitorPlan(await readJsonBody(request)) })
     return
   }
 
@@ -197,6 +237,55 @@ export async function handleV1Route(request, response, requestUrl) {
   if (requestUrl.pathname === '/api/v1/admin/dashboard' && request.method === 'GET') {
     await requireRole(request, 'admin')
     sendJson(response, 200, { data: await getAdminDashboard() })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/admin/landing-content' && request.method === 'GET') {
+    await requireRole(request, 'admin')
+    sendJson(response, 200, { data: await getLandingContent() })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/admin/landing-content' && request.method === 'PUT') {
+    const user = await requireRole(request, 'admin')
+    sendJson(response, 200, {
+      data: await saveLandingContent(await readJsonBody(request), user.id),
+    })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/admin/landing-media-upload-url' && request.method === 'POST') {
+    await requireRole(request, 'admin')
+    sendJson(response, 201, {
+      data: await createLandingMediaUploadUrl(await readJsonBody(request)),
+    })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/admin/visitor-plans' && request.method === 'GET') {
+    await requireRole(request, 'admin')
+    sendJson(response, 200, { data: await listVisitorPlans() })
+    return
+  }
+
+  const visitorPlan = requestUrl.pathname.match(/^\/api\/v1\/admin\/visitor-plans\/([0-9a-f-]{36})$/i)
+  if (visitorPlan && request.method === 'PATCH') {
+    await requireRole(request, 'admin')
+    const body = await readJsonBody(request)
+    sendJson(response, 200, {
+      data: await updateVisitorPlanStatus(visitorPlan[1], body.status),
+    })
+    return
+  }
+
+  const visitorPlanReply = requestUrl.pathname.match(
+    /^\/api\/v1\/admin\/visitor-plans\/([0-9a-f-]{36})\/reply$/i,
+  )
+  if (visitorPlanReply && request.method === 'POST') {
+    const user = await requireRole(request, 'admin')
+    sendJson(response, 200, {
+      data: await replyToVisitorPlan(visitorPlanReply[1], await readJsonBody(request), user.id),
+    })
     return
   }
 

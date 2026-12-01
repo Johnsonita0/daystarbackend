@@ -4,24 +4,41 @@ function normalizePhone(identifier) {
   let phone = identifier.replace(/[\s().-]/g, '')
   if (phone.startsWith('00')) phone = `+${phone.slice(2)}`
   if (!/^\+[1-9]\d{7,14}$/.test(phone)) {
-    throw new HttpError(400, 'Enter a phone number with its country code, or use your email address.')
+    throw new HttpError(400, 'Enter a worker ID, email address, or phone number with its country code.')
   }
   return phone
 }
 
-export function validateLoginCredentials(body) {
-  const identifier = typeof body.identifier === 'string' ? body.identifier.trim() : ''
-  const password = typeof body.password === 'string' ? body.password : ''
+function normalizeIdentifier(value) {
+  const identifier = typeof value === 'string' ? value.trim() : ''
+  if (!identifier) throw new HttpError(400, 'Enter your worker ID, email address, or phone number.')
 
-  if (!identifier) throw new HttpError(400, 'Enter your email address or phone number.')
-  if (!password || password.length > 256) throw new HttpError(400, 'Enter your password.')
+  if (/^DSW-\d{6,}$/i.test(identifier)) {
+    return { workerId: identifier.toUpperCase() }
+  }
 
   if (identifier.includes('@')) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier)) {
       throw new HttpError(400, 'Enter a valid email address.')
     }
-    return { email: identifier.toLowerCase(), password }
+    return { email: identifier.toLowerCase() }
   }
 
-  return { phone: normalizePhone(identifier), password }
+  return { phone: normalizePhone(identifier) }
+}
+
+export function validateLoginCredentials(body) {
+  const password = typeof body.password === 'string' ? body.password : ''
+  if (!password || password.length > 256) throw new HttpError(400, 'Enter your password.')
+  return { ...normalizeIdentifier(body.identifier), password }
+}
+
+export function validateSignInCodeRequest(body) {
+  return normalizeIdentifier(body.identifier)
+}
+
+export function validateSignInCodeVerification(body) {
+  const code = typeof body.code === 'string' ? body.code.trim() : ''
+  if (!/^\d{6}$/.test(code)) throw new HttpError(400, 'Enter the six-digit sign-in code.')
+  return { ...normalizeIdentifier(body.identifier), code }
 }

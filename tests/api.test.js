@@ -4,7 +4,14 @@ import apiHandler from '../api/v1/[...route].js'
 import authHandler from '../api/v1/auth/[...route].js'
 import adminHandler from '../api/v1/admin/[...route].js'
 import memberApplicationReviewHandler from '../api/v1/admin/member-applications/[id]/review.js'
+import adminMemberHandler from '../api/v1/admin/members/[id].js'
 import adminStatusHandler from '../api/v1/admin/business-submissions/[id]/status.js'
+import savedServicePhotosHandler from '../api/v1/service-photos/saved.js'
+import publicLandingContentHandler from '../api/v1/landing-content.js'
+import publicVisitorPlansHandler from '../api/v1/visitor-plans.js'
+import adminLandingContentHandler from '../api/v1/admin/landing-content.js'
+import adminVisitorPlansHandler from '../api/v1/admin/visitor-plans.js'
+import adminVisitorPlanReplyHandler from '../api/v1/admin/visitor-plans/[id]/reply.js'
 
 function createResponse() {
   return {
@@ -95,6 +102,43 @@ test('Vercel admin routes reach the API authentication guard', async () => {
     error: 'Sign in is required.',
   })
 
+  const memberUpdateResponse = createResponse()
+  await adminMemberHandler(
+    {
+      method: 'PATCH',
+      url: '/api/v1/admin/members/123e4567-e89b-12d3-a456-426614174000',
+      headers: {},
+    },
+    memberUpdateResponse,
+  )
+
+  assert.equal(memberUpdateResponse.statusCode, 401)
+  assert.deepEqual(JSON.parse(memberUpdateResponse.body), {
+    error: 'Sign in is required.',
+  })
+
+  const originalVercelValue = process.env.VERCEL
+  process.env.VERCEL = '1'
+  const savedPhotosResponse = createResponse()
+  try {
+    await savedServicePhotosHandler(
+      {
+        method: 'GET',
+        url: '/api/v1/service-photos/saved',
+        headers: {},
+      },
+      savedPhotosResponse,
+    )
+  } finally {
+    if (originalVercelValue === undefined) delete process.env.VERCEL
+    else process.env.VERCEL = originalVercelValue
+  }
+
+  assert.equal(savedPhotosResponse.statusCode, 401)
+  assert.deepEqual(JSON.parse(savedPhotosResponse.body), {
+    error: 'Sign in is required.',
+  })
+
   const membersResponse = createResponse()
   await adminHandler(
     { method: 'GET', url: '/api/v1/admin/members', headers: {} },
@@ -105,6 +149,31 @@ test('Vercel admin routes reach the API authentication guard', async () => {
   assert.deepEqual(JSON.parse(membersResponse.body), {
     error: 'Sign in is required.',
   })
+
+  const landingEditorResponse = createResponse()
+  await adminLandingContentHandler(
+    { method: 'PUT', url: '/api/v1/admin/landing-content', headers: {} },
+    landingEditorResponse,
+  )
+  assert.equal(landingEditorResponse.statusCode, 401)
+
+  const visitPlansResponse = createResponse()
+  await adminVisitorPlansHandler(
+    { method: 'GET', url: '/api/v1/admin/visitor-plans', headers: {} },
+    visitPlansResponse,
+  )
+  assert.equal(visitPlansResponse.statusCode, 401)
+
+  const visitorReplyResponse = createResponse()
+  await adminVisitorPlanReplyHandler(
+    {
+      method: 'POST',
+      url: '/api/v1/admin/visitor-plans/123e4567-e89b-12d3-a456-426614174000/reply',
+      headers: {},
+    },
+    visitorReplyResponse,
+  )
+  assert.equal(visitorReplyResponse.statusCode, 401)
 
   for (const route of [
     '/departments',
@@ -182,6 +251,38 @@ test('public parish content route validates its content type', async () => {
 
   assert.equal(response.statusCode, 400)
   assert.match(JSON.parse(response.body).error, /supported parish content type/)
+})
+
+test('public landing content route reaches storage configuration', async () => {
+  const response = createResponse()
+  await publicLandingContentHandler(
+    { method: 'GET', url: '/api/v1/landing-content', headers: {} },
+    response,
+  )
+  assert.equal(response.statusCode, 503)
+  assert.match(JSON.parse(response.body).error, /Supabase authentication and data storage/)
+})
+
+test('public visit planner rejects invalid requests before database access', async () => {
+  const response = createResponse()
+  await publicVisitorPlansHandler(
+    {
+      method: 'POST',
+      url: '/api/v1/visitor-plans',
+      headers: {},
+      async *[Symbol.asyncIterator]() {
+        yield Buffer.from(JSON.stringify({
+          displayName: 'Ada Visitor',
+          email: 'ada@example.com',
+          phone: '+2348012345678',
+          preferredVisitDate: '2024-13-40',
+        }))
+      },
+    },
+    response,
+  )
+  assert.equal(response.statusCode, 400)
+  assert.match(JSON.parse(response.body).error, /valid visit date/)
 })
 
 test('Vercel API route allows authenticated frontend preflight requests', async () => {

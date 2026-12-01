@@ -32,7 +32,9 @@ Without Supabase configuration, local business submissions are stored in
 - `POST /api/v1/member-applications` for the public application-only form
 - `GET /api/v1/content?type=sermon|sunday_school|devotional|announcement`
 - `GET /api/v1/live-stream` and `GET /api/v1/advertisements`
+- `GET /api/v1/landing-content` and `POST /api/v1/visitor-plans`
 - Admin-only member search, account creation, and profile updates at `/api/v1/admin/members`
+- Admin-only landing page editing, image uploads, visit planner responses, replies, and archiving
 - Admin-only CSV member account import at `/api/v1/admin/members/import`
 - Admin-only application review at `/api/v1/admin/member-applications`
 - Admin-only signed sermon uploads at `/api/v1/admin/sermon-upload`
@@ -65,6 +67,12 @@ existing active profiles; the management migration adds membership
 applications, first-login password flags, sermon metadata, photo galleries,
 and Storage buckets with image and media size limits.
 
+Before deploying the worker-ID, landing-page editor, and visit-planner features,
+run `supabase/feature_updates.sql` in the Supabase SQL Editor after the existing
+migrations. It adds worker IDs, landing content storage, visitor requests and
+reply tracking, and the public `landing-media` bucket. This migration must be
+applied before deploying code that reads `user_profiles.worker_id`.
+
 Disable public user sign-up in **Authentication → Settings → User Signups**,
 while keeping the required email/phone password sign-in providers enabled.
 `/register` stores an application only; it does not create an Auth user or
@@ -76,14 +84,27 @@ privately with the member; on first sign-in, the member must choose a new
 password before accessing the workspace. Keep `SUPABASE_SERVICE_ROLE_KEY`
 private on the backend.
 
+Configure `RESEND_API_KEY` and a verified `RESEND_FROM_EMAIL` in the backend
+environment to send branded account welcome, password-change, and visit-planner
+reply emails. Set `PUBLIC_APP_URL` to the deployed frontend origin if it differs
+from the default. Temporary passwords are never included in email; admins share
+them privately through the member credentials workflow. Email delivery status
+is shown in the admin UI when sending is unavailable.
+
+Passwordless sign-in uses Supabase Auth OTP. Configure the Supabase email
+template to display `{{ .Token }}` and configure an SMS provider if phone-code
+sign-in is required. Workers can sign in with their generated `DSW-` ID, email,
+or phone number.
+
 Administrators can copy the `/register` application link from **Members** and
 share it with prospective members. For bulk provisioning, upload a CSV with
 `displayName,email,phone,role` columns (role is optional and defaults to
 `member`), up to 50 rows and 64 KB per file. Each row needs a full name and an
-email address or international phone. Valid rows are provisioned with
-temporary passwords; the admin downloads the generated credentials CSV and
-shares each login privately. Failed and skipped rows are listed in the import
-report; no email is sent automatically.
+email address or international phone. Valid rows are provisioned with temporary passwords; the admin downloads the
+generated credentials CSV and shares each login privately. Worker accounts
+include a stable worker ID in the CSV. Failed and skipped rows are listed in
+the import report. If Resend is configured, the account holder receives a
+branded welcome email without a password.
 
 Sermons may be uploaded directly to Supabase Storage (audio/video, maximum
 50 MB) or linked from Google Drive. Google Drive files must be shared with

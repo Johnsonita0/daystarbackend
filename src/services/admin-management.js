@@ -21,8 +21,9 @@ import {
   supabaseRestRequest,
   supabaseStorageRequest,
 } from './supabase.js'
+import { sendChurchEmail } from './transactional-email.js'
 
-const profileFields = 'id,display_name,phone,email,avatar_url,role,status,must_change_password,created_at,updated_at'
+const profileFields = 'id,display_name,phone,email,worker_id,avatar_url,role,status,must_change_password,created_at,updated_at'
 const publicContentTypes = new Set(['sermon', 'sunday_school', 'devotional', 'announcement'])
 const sermonMediaBucket = 'sermon-media'
 
@@ -46,6 +47,7 @@ function rowsToMembers(rows) {
     displayName: row.display_name,
     phone: row.phone,
     email: row.email,
+    workerId: row.worker_id,
     avatarUrl: row.avatar_url,
     role: row.role,
     status: row.status,
@@ -53,6 +55,33 @@ function rowsToMembers(rows) {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }))
+}
+
+function createTemporaryPassword() {
+  return randomBytes(9).toString('base64url')
+}
+
+async function sendAccountWelcomeEmail(member) {
+  if (!member.email) return { sent: false, reason: 'email_not_available' }
+  try {
+    const appUrl = (process.env.PUBLIC_APP_URL || 'https://daystar-hazel.vercel.app').replace(/\/$/, '')
+    return await sendChurchEmail({
+      to: member.email,
+      subject: 'Your Daystar Connect account is ready',
+      preheader: 'Your RCCG Daystar Parish account has been created.',
+      title: 'Welcome to Daystar Connect',
+      paragraphs: [
+        `Hello ${member.displayName},`,
+        'Your Daystar Connect account is ready. Your administrator will share your temporary password privately; it is not included in this email.',
+        `Sign in with ${member.workerId ? `your worker ID (${member.workerId})` : 'your email address'} or the phone number on your account.`,
+      ],
+      buttonUrl: `${appUrl}/app/signin`,
+      buttonLabel: 'Open Daystar Connect',
+    })
+  } catch (error) {
+    console.error('New-account email notification failed:', error)
+    return { sent: false, reason: 'delivery_failed' }
+  }
 }
 
 async function responseJson(response, message) {
@@ -73,7 +102,7 @@ async function deleteAuthUser(userId) {
 }
 
 async function createProvisionedMember(account) {
-  const temporaryPassword = randomBytes(24).toString('base64url')
+  const temporaryPassword = createTemporaryPassword()
   const createResponse = await supabaseAuthAdminRequest('users', {
     body: {
       ...(account.email ? { email: account.email, email_confirm: true } : {}),
@@ -115,7 +144,9 @@ async function createProvisionedMember(account) {
     })
     const rows = await readRows(profileResponse, 'The member account profile could not be activated.')
     if (!rows[0]) throw new HttpError(502, 'The new member profile could not be activated.')
-    return { member: rowsToMembers(rows)[0], temporaryPassword }
+    const member = rowsToMembers(rows)[0]
+    const emailNotification = await sendAccountWelcomeEmail(member)
+    return { member, temporaryPassword, emailNotification }
   } catch (error) {
     try {
       await deleteAuthUser(authUser.id)
@@ -203,6 +234,7 @@ export async function importAdminMembers(body) {
         status: 'created',
         member: provisioned.member,
         temporaryPassword: provisioned.temporaryPassword,
+        emailNotification: provisioned.emailNotification,
       })
     } catch (error) {
       const isClientError = error instanceof HttpError && error.statusCode < 500
@@ -268,6 +300,7 @@ export async function reviewMemberApplication(applicationId, body, actorId) {
       application: rows[0],
       account: provisioned.member,
       temporaryPassword: provisioned.temporaryPassword,
+      emailNotification: provisioned.emailNotification,
     }
   } catch (error) {
     if (provisioned?.member?.id) {
@@ -340,6 +373,9 @@ export async function searchAdminMembers(search = '', limitValue = '30') {
     supabaseRestRequest('user_profiles', {
       query: { ...baseQuery, phone: `ilike.${encodedTerm}` },
     }),
+    supabaseRestRequest('user_profiles', {
+      query: { ...baseQuery, worker_id: `ilike.${encodedTerm}` },
+    }),
   ])
   const resultSets = await Promise.all(responses.map((response) =>
     readRows(response, 'Member search could not be completed.'),
@@ -353,7 +389,7 @@ export async function updateAdminMember(profileId, body, actorId) {
   const id = validateUuid(profileId, 'Member ID')
   const changes = validateMemberUpdate(body)
   const existingResponse = await supabaseRestRequest('user_profiles', {
-    query: { select: 'id,role,status', id: `eq.${id}`, limit: '1' },
+    query: { select: 'id,role,status,must_change_password,worker_id', id: `eq.${id}`, limit: '1' },
   })
   const existingRows = await readRows(existingResponse, 'The member profile could not be loaded.')
   const existing = existingRows[0]
@@ -365,15 +401,58 @@ export async function updateAdminMember(profileId, body, actorId) {
     throw new HttpError(403, 'Administrator access cannot be changed here.')
   }
 
+  const isPromotion = existing.role !== 'worker' && changes.role === 'worker'
   const response = await supabaseRestRequest('user_profiles', {
     method: 'PATCH',
     query: { id: `eq.${id}` },
-    body: changes,
+    body: isPromotion
+      ? { ...changes, must_change_password: true }
+      : changes,
     prefer: 'return=representation',
   })
   const rows = await readRows(response, 'The member profile could not be updated.')
   if (!rows[0]) throw new HttpError(404, 'That member could not be found.')
-  return rowsToMembers(rows)[0]
+  const member = rowsToMembers(rows)[0]
+  if (!isPromotion) return { member, temporaryPassword: null }
+
+  const temporaryPassword = createTemporaryPassword()
+  try {
+    const authResponse = await supabaseAuthAdminRequest(`users/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: { password: temporaryPassword },
+    })
+    if (!authResponse.ok) {
+      console.error('Worker account password reset failed with status:', authResponse.status)
+      throw new HttpError(502, 'The member role could not be changed because a temporary worker password could not be set.')
+    }
+  } catch (error) {
+    try {
+      const rollbackResponse = await supabaseRestRequest('user_profiles', {
+        method: 'PATCH',
+        query: { id: `eq.${id}` },
+        body: {
+          role: existing.role,
+          status: existing.status,
+          must_change_password: existing.must_change_password,
+          worker_id: existing.worker_id,
+          updated_at: new Date().toISOString(),
+        },
+        prefer: 'return=minimal',
+      })
+      if (!rollbackResponse.ok) {
+        console.error('Worker promotion rollback failed with status:', rollbackResponse.status)
+      }
+    } catch (rollbackError) {
+      console.error('Worker promotion rollback failed:', rollbackError)
+    }
+    throw error
+  }
+
+  return {
+    member,
+    temporaryPassword,
+    emailNotification: await sendAccountWelcomeEmail(member),
+  }
 }
 
 export async function listAdminDepartments() {

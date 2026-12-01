@@ -1,6 +1,15 @@
 import { HttpError } from '../utils/http.js'
-import { validateLoginCredentials } from '../validators/auth.js'
-import { getSupabaseConfig, supabaseAuthenticatedRestRequest } from './supabase.js'
+import {
+  validateLoginCredentials,
+  validateSignInCodeRequest,
+  validateSignInCodeVerification,
+} from '../validators/auth.js'
+import {
+  getSupabaseConfig,
+  supabaseAuthenticatedRestRequest,
+  supabaseRestRequest,
+} from './supabase.js'
+import { sendPasswordChangedNotification } from './transactional-email.js'
 
 function authConfig() {
   return getSupabaseConfig({ requireAnonKey: true, requireServiceRoleKey: false })
@@ -49,7 +58,7 @@ async function requestAuth(path, { method = 'GET', body, accessToken, invalidMes
 async function getProfile(userId, accessToken) {
   const response = await supabaseAuthenticatedRestRequest('user_profiles', {
     query: {
-      select: 'id,display_name,phone,email,role,status,must_change_password,avatar_url',
+      select: 'id,display_name,phone,email,worker_id,role,status,must_change_password,avatar_url',
       id: `eq.${userId}`,
       limit: '1',
     },
@@ -84,10 +93,52 @@ async function getProfile(userId, accessToken) {
     displayName: profile.display_name,
     phone: profile.phone,
     email: profile.email,
+    workerId: profile.worker_id,
     role: profile.role,
     mustChangePassword: profile.must_change_password === true,
     avatarUrl: profile.avatar_url,
   }
+}
+
+async function findWorkerById(workerId) {
+  const response = await supabaseRestRequest('user_profiles', {
+    query: {
+      select: 'id,email,phone,role,status',
+      worker_id: `eq.${workerId}`,
+      limit: '1',
+    },
+  })
+  if (!response.ok) {
+    console.error('Worker ID lookup failed with status:', response.status)
+    throw new HttpError(502, 'The worker account could not be verified.')
+  }
+  let rows
+  try {
+    rows = await response.json()
+  } catch {
+    throw new HttpError(502, 'The worker account could not be verified.')
+  }
+  const worker = rows[0]
+  return worker?.role === 'worker' && worker.status === 'active' ? worker : null
+}
+
+async function credentialsForIdentifier(identifier, password) {
+  if (!identifier.workerId) return { ...identifier, password }
+  const worker = await findWorkerById(identifier.workerId)
+  if (!worker) throw new HttpError(401, 'The worker ID or password is incorrect.')
+  const contact = worker.email ? { email: worker.email } : worker.phone ? { phone: worker.phone } : null
+  if (!contact) throw new HttpError(401, 'The worker ID or password is incorrect.')
+  return { ...contact, password }
+}
+
+async function contactForIdentifier(identifier) {
+  if (identifier.email) return { email: identifier.email, type: 'email' }
+  if (identifier.phone) return { phone: identifier.phone, type: 'sms' }
+  const worker = await findWorkerById(identifier.workerId)
+  if (!worker) return null
+  if (worker.email) return { email: worker.email, type: 'email' }
+  if (worker.phone) return { phone: worker.phone, type: 'sms' }
+  return null
 }
 
 function createSession(authResponse, user) {
@@ -107,7 +158,9 @@ function createSession(authResponse, user) {
 }
 
 export async function signIn(body) {
-  const credentials = validateLoginCredentials(body)
+  const validatedCredentials = validateLoginCredentials(body)
+  const { password } = validatedCredentials
+  const credentials = await credentialsForIdentifier(validatedCredentials, password)
   const authResponse = await requestAuth('token?grant_type=password', {
     method: 'POST',
     body: credentials,
@@ -115,6 +168,45 @@ export async function signIn(body) {
   })
 
   if (!authResponse.user?.id) throw new HttpError(502, 'Authentication returned an invalid account.')
+  const user = await getProfile(authResponse.user.id, authResponse.access_token)
+  return createSession(authResponse, user)
+}
+
+export async function requestSignInCode(body) {
+  const identifier = validateSignInCodeRequest(body)
+  const contact = await contactForIdentifier(identifier)
+  if (!contact) return { sent: true }
+
+  try {
+    await requestAuth('otp', {
+      method: 'POST',
+      body: {
+        ...(contact.email ? { email: contact.email } : { phone: contact.phone }),
+        create_user: false,
+      },
+      invalidMessage: 'A sign-in code could not be sent for this account.',
+    })
+  } catch (error) {
+    if (error instanceof HttpError && error.statusCode === 401) return { sent: true }
+    throw error
+  }
+  return { sent: true }
+}
+
+export async function verifySignInCode(body) {
+  const { code, ...identifier } = validateSignInCodeVerification(body)
+  const contact = await contactForIdentifier(identifier)
+  if (!contact) throw new HttpError(401, 'The sign-in code is incorrect or expired.')
+  const authResponse = await requestAuth('verify', {
+    method: 'POST',
+    body: {
+      ...(contact.email ? { email: contact.email } : { phone: contact.phone }),
+      token: code,
+      type: contact.type,
+    },
+    invalidMessage: 'The sign-in code is incorrect or expired.',
+  })
+  if (!authResponse.user?.id) throw new HttpError(401, 'The sign-in code is incorrect or expired.')
   const user = await getProfile(authResponse.user.id, authResponse.access_token)
   return createSession(authResponse, user)
 }
@@ -185,5 +277,13 @@ export async function changeOwnPassword(accessToken, user) {
     throw new HttpError(502, 'Your password changed, but account setup could not be completed. Contact the parish administrator.')
   }
 
-  return { id: user.id, mustChangePassword: false }
+  let emailNotification
+  try {
+    emailNotification = await sendPasswordChangedNotification(user)
+  } catch (error) {
+    console.error('Password-change email notification failed:', error)
+    emailNotification = { sent: false, reason: 'delivery_failed' }
+  }
+
+  return { id: user.id, mustChangePassword: false, emailNotification }
 }

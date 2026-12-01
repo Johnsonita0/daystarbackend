@@ -12,6 +12,7 @@ import {
   validateMemberUpdate,
   validateParishAd,
 } from '../src/validators/admin.js'
+import { updateAdminMember } from '../src/services/admin-management.js'
 
 test('member updates permit only member or worker account roles', () => {
   const changes = validateMemberUpdate({
@@ -19,6 +20,7 @@ test('member updates permit only member or worker account roles', () => {
     role: 'worker',
     status: 'active',
   })
+
   assert.equal(changes.display_name, 'Alex Daystar')
   assert.equal(changes.role, 'worker')
   assert.equal(changes.status, 'active')
@@ -27,6 +29,66 @@ test('member updates permit only member or worker account roles', () => {
     () => validateMemberUpdate({ displayName: 'Alex', role: 'admin', status: 'active' }),
     /Choose member or worker/,
   )
+})
+
+test('promoting a member resets their password and returns the generated worker ID', async (t) => {
+  const savedEnvironment = {
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+    RESEND_API_KEY: process.env.RESEND_API_KEY,
+    RESEND_FROM_EMAIL: process.env.RESEND_FROM_EMAIL,
+  }
+  process.env.SUPABASE_URL = 'https://daystar.example'
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key'
+  delete process.env.RESEND_API_KEY
+  delete process.env.RESEND_FROM_EMAIL
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
+    const url = String(input)
+    requests.push({ url, options })
+    if (url.includes('/rest/v1/user_profiles') && options?.method === 'PATCH') {
+      return Response.json([{
+        id: '123e4567-e89b-12d3-a456-426614174000',
+        display_name: 'Ada Worker',
+        email: 'ada@example.com',
+        phone: '+2348012345678',
+        worker_id: 'DSW-000042',
+        role: 'worker',
+        status: 'active',
+        must_change_password: true,
+      }])
+    }
+    if (url.includes('/rest/v1/user_profiles')) {
+      return Response.json([{
+        id: '123e4567-e89b-12d3-a456-426614174000',
+        role: 'member',
+        status: 'active',
+        must_change_password: false,
+        worker_id: null,
+      }])
+    }
+    if (url.includes('/auth/v1/admin/users/')) return Response.json({ id: '123e4567-e89b-12d3-a456-426614174000' })
+    throw new Error(`Unexpected request: ${url}`)
+  })
+
+  try {
+    const result = await updateAdminMember(
+      '123e4567-e89b-12d3-a456-426614174000',
+      { displayName: 'Ada Worker', role: 'worker', status: 'active' },
+      '123e4567-e89b-12d3-a456-426614174001',
+    )
+    assert.equal(result.member.workerId, 'DSW-000042')
+    assert.equal(result.member.mustChangePassword, true)
+    assert.equal(result.temporaryPassword.length, 12)
+    assert.deepEqual(result.emailNotification, { sent: false, reason: 'email_not_configured' })
+    assert.equal(requests[2].options.method, 'PUT')
+    assert.equal(JSON.parse(requests[2].options.body).password, result.temporaryPassword)
+  } finally {
+    for (const [key, value] of Object.entries(savedEnvironment)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  }
 })
 
 test('department positions are limited to head, executive, and member', () => {

@@ -12,7 +12,34 @@
     "api/v1/admin/member-applications/[id]/review.js": {
       "includeFiles": "data/**"
     },
+    "api/v1/admin/members/[id].js": {
+      "includeFiles": "data/**"
+    },
     "api/v1/admin/business-submissions/[id]/status.js": {
+      "includeFiles": "data/**"
+    },
+    "api/v1/landing-content.js": {
+      "includeFiles": "data/**"
+    },
+    "api/v1/visitor-plans.js": {
+      "includeFiles": "data/**"
+    },
+    "api/v1/admin/landing-content.js": {
+      "includeFiles": "data/**"
+    },
+    "api/v1/admin/landing-media-upload-url.js": {
+      "includeFiles": "data/**"
+    },
+    "api/v1/admin/visitor-plans.js": {
+      "includeFiles": "data/**"
+    },
+    "api/v1/admin/visitor-plans/[id].js": {
+      "includeFiles": "data/**"
+    },
+    "api/v1/admin/visitor-plans/[id]/reply.js": {
+      "includeFiles": "data/**"
+    },
+    "api/v1/service-photos/saved.js": {
       "includeFiles": "data/**"
     }
   }
