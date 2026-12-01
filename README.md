@@ -45,7 +45,8 @@ variables.
 
 Apply `supabase/main.sql` to create the database objects, and expose the `main`
 schema in Supabase Dashboard under **Project Settings → API → Exposed schemas**.
-New Auth users receive a member profile
+Then run `supabase/admin_login_grants.sql` to reapply the app grants and
+activate the designated admin profile. New Auth users receive a member profile
 automatically. Accounts are provisioned in Supabase Auth; assign `worker` or
 `admin` in `main.user_profiles` after verifying the account. The designated
 administrator ID `984d3145-f7d1-445c-ab98-ff089a09c595` is granted the admin
