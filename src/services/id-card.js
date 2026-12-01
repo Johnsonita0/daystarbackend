@@ -1,5 +1,11 @@
+import { createHash } from 'node:crypto'
 import { HttpError } from '../utils/http.js'
 import { supabaseRestRequest } from './supabase.js'
+
+function getCardNumber(profileId) {
+  const hash = createHash('sha256').update(profileId).digest()
+  return (hash.readUIntBE(0, 6) % (36 ** 6)).toString(36).toUpperCase().padStart(6, '0')
+}
 
 async function readDepartmentMemberships(profileId) {
   const response = await supabaseRestRequest('department_memberships', {
@@ -35,10 +41,11 @@ export async function getOwnIdCard(user) {
 
   return {
     id: user.id,
+    cardNumber: getCardNumber(user.id),
     displayName: user.displayName,
     role: user.role,
-    workerId: user.workerId,
     avatarUrl: user.avatarUrl,
+    membershipSince: user.createdAt,
     departments,
   }
 }

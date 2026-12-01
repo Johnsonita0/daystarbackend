@@ -36,16 +36,22 @@ test('worker ID card includes only the signed-in worker department assignments',
       role: 'worker',
       workerId: 'WORK-0001',
       avatarUrl: 'https://images.example/avatar.png',
+      createdAt: '2025-01-10T00:00:00.000Z',
     }
     const card = await getOwnIdCard(user)
 
-    assert.deepEqual(card, {
-      ...user,
-      departments: [
-        { department: 'Media', position: 'head' },
-        { department: 'Choir', position: 'member' },
-      ],
-    })
+    assert.equal(card.id, user.id)
+    assert.match(card.cardNumber, /^[A-Z0-9]{6}$/)
+    assert.equal(card.displayName, user.displayName)
+    assert.equal(card.role, user.role)
+    assert.equal(card.avatarUrl, user.avatarUrl)
+    assert.equal(card.membershipSince, user.createdAt)
+    assert.deepEqual(card.departments, [
+      { department: 'Media', position: 'head' },
+      { department: 'Choir', position: 'member' },
+    ])
+    assert.equal(card.workerId, undefined)
+    assert.equal((await getOwnIdCard(user)).cardNumber, card.cardNumber)
     assert.equal(requestUrl.pathname, '/rest/v1/department_memberships')
     assert.equal(requestUrl.searchParams.get('profile_id'), `eq.${user.id}`)
   })
@@ -64,8 +70,11 @@ test('member ID card does not request worker department assignments', async (t) 
     role: 'member',
     workerId: null,
     avatarUrl: null,
+    createdAt: '2024-06-15T00:00:00.000Z',
   })
 
+  assert.match(card.cardNumber, /^[A-Z0-9]{6}$/)
+  assert.equal(card.membershipSince, '2024-06-15T00:00:00.000Z')
   assert.deepEqual(card.departments, [])
   assert.equal(requestCount, 0)
 })
