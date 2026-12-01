@@ -10,7 +10,9 @@ npm run dev
 ```
 
 The API listens on port `3000` by default. Copy `.env.example` to `.env` to
-override the port or configure CORS and Supabase. Run the tests with:
+override the port or configure CORS and Supabase; the npm start/dev scripts
+load that file when it exists. Set the Supabase anon and service-role keys in
+`.env` for local sign-in and database features. Run the tests with:
 
 ```powershell
 npm test
