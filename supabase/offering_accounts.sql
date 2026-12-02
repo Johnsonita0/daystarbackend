@@ -16,7 +16,12 @@ create table if not exists main.offering_accounts (
 
 alter table main.offering_accounts enable row level security;
 
+grant usage on schema main to service_role;
+grant select, insert, update on table main.offering_accounts to service_role;
+
 create index if not exists offering_accounts_active_sort_idx
   on main.offering_accounts (active, sort_order);
+
+notify pgrst, 'reload schema';
 
 commit;

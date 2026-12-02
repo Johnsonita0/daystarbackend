@@ -32,6 +32,39 @@ test('Vercel API route serves the health endpoint', async () => {
   })
 })
 
+test('Offering accounts explain missing service-role table grants', async () => {
+  const originalFetch = globalThis.fetch
+  const originalSupabaseUrl = process.env.SUPABASE_URL
+  const originalServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+  process.env.SUPABASE_URL = 'https://example.supabase.co'
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key'
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    code: '42501',
+    message: 'permission denied for table offering_accounts',
+  }), {
+    status: 403,
+    headers: { 'content-type': 'application/json' },
+  })
+
+  try {
+    const response = createResponse()
+    await apiHandler(
+      { method: 'GET', url: '/api/v1/offering/accounts', headers: {} },
+      response,
+    )
+
+    assert.equal(response.statusCode, 503)
+    assert.match(JSON.parse(response.body).error, /permissions are incomplete/)
+    assert.doesNotMatch(response.body, /permission denied for table/)
+  } finally {
+    globalThis.fetch = originalFetch
+    if (originalSupabaseUrl === undefined) delete process.env.SUPABASE_URL
+    else process.env.SUPABASE_URL = originalSupabaseUrl
+    if (originalServiceRoleKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = originalServiceRoleKey
+  }
+})
+
 test('Vercel Bible route serves the public translations catalog', async () => {
   const response = createResponse()
   await apiHandler(

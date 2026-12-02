@@ -33,6 +33,17 @@ async function paystackRequest(path) {
   return payload
 }
 
+async function throwOfferingDatabaseError(response, action) {
+  const payload = await response.json().catch(() => null)
+  if (payload?.code === 'PGRST205' || response.status === 404) {
+    throw new HttpError(503, 'The Offering account database is not set up yet. Please reapply offering_accounts.sql.')
+  }
+  if (payload?.code === '42501') {
+    throw new HttpError(503, 'The Offering database permissions are incomplete. Please reapply offering_accounts.sql.')
+  }
+  throw new HttpError(502, `Offering accounts could not be ${action}.`)
+}
+
 export async function listPaystackBanks() {
   const payload = await paystackRequest('/bank?country=nigeria')
   return (payload.data || [])
@@ -70,11 +81,7 @@ export async function listOfferingAccounts() {
     query: { select: 'id,label,bank_name,bank_code,account_number,account_name,sort_order', active: 'eq.true', order: 'sort_order.asc' },
   })
   if (!response.ok) {
-    const payload = await response.json().catch(() => null)
-    if (payload?.code === 'PGRST205' || response.status === 404) {
-      throw new HttpError(503, 'The Offering account database is not set up yet.')
-    }
-    throw new HttpError(502, 'Offering accounts could not be loaded.')
+    await throwOfferingDatabaseError(response, 'loaded')
   }
   return response.json()
 }
@@ -84,11 +91,7 @@ export async function listAdminOfferingAccounts() {
     query: { select: '*', order: 'sort_order.asc' },
   })
   if (!response.ok) {
-    const payload = await response.json().catch(() => null)
-    if (payload?.code === 'PGRST205' || response.status === 404) {
-      throw new HttpError(503, 'The Offering account database is not set up yet.')
-    }
-    throw new HttpError(502, 'Offering accounts could not be loaded.')
+    await throwOfferingDatabaseError(response, 'loaded')
   }
   return response.json()
 }
@@ -129,11 +132,7 @@ export async function saveOfferingAccount(body) {
     prefer: 'return=representation',
   })
   if (!response.ok) {
-    const payload = await response.json().catch(() => null)
-    if (payload?.code === 'PGRST205' || response.status === 404) {
-      throw new HttpError(503, 'The Offering account database is not set up yet.')
-    }
-    throw new HttpError(502, 'The offering account could not be saved.')
+    await throwOfferingDatabaseError(response, 'saved')
   }
   const [saved] = await response.json()
   return saved
@@ -157,11 +156,7 @@ export async function updateOfferingAccount(accountId, body) {
     prefer: 'return=representation',
   })
   if (!response.ok) {
-    const payload = await response.json().catch(() => null)
-    if (payload?.code === 'PGRST205' || response.status === 404) {
-      throw new HttpError(503, 'The Offering account database is not set up yet.')
-    }
-    throw new HttpError(502, 'The offering account could not be updated.')
+    await throwOfferingDatabaseError(response, 'updated')
   }
   const [saved] = await response.json()
   if (!saved) throw new HttpError(404, 'Offering account not found.')
