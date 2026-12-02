@@ -67,14 +67,34 @@ async function requestAuth(path, { method = 'GET', body, accessToken, invalidMes
 }
 
 async function getProfile(userId, accessToken) {
-  const response = await supabaseAuthenticatedRestRequest('user_profiles', {
+  const queryProfile = (includeBirthdayPhoto) => supabaseAuthenticatedRestRequest('user_profiles', {
     query: {
-      select: 'id,display_name,phone,email,worker_id,role,status,must_change_password,avatar_url,birth_date,birthday_photo_url,created_at',
+      select: [
+        'id', 'display_name', 'phone', 'email', 'worker_id', 'role', 'status',
+        'must_change_password', 'avatar_url', 'birth_date',
+        ...(includeBirthdayPhoto ? ['birthday_photo_url'] : []),
+        'created_at',
+      ].join(','),
       id: `eq.${userId}`,
       limit: '1',
     },
     accessToken,
   })
+  let includeBirthdayPhoto = true
+  let response = await queryProfile(includeBirthdayPhoto)
+  if (!response.ok && response.status === 400) {
+    let error
+    try {
+      error = await response.clone().json()
+    } catch {
+      error = null
+    }
+    if (error?.code === '42703' && String(error.message).includes('birthday_photo_url')) {
+      console.error('Birthday photo database column is missing; apply the updated birthdays migration.')
+      includeBirthdayPhoto = false
+      response = await queryProfile(includeBirthdayPhoto)
+    }
+  }
 
   if (!response.ok) {
     console.error('Supabase user profile lookup failed with status:', response.status)
@@ -109,7 +129,7 @@ async function getProfile(userId, accessToken) {
     mustChangePassword: profile.must_change_password === true,
     avatarUrl: profile.avatar_url,
     birthDate: profile.birth_date,
-    birthdayPhotoUrl: profile.birthday_photo_url,
+    birthdayPhotoUrl: includeBirthdayPhoto ? profile.birthday_photo_url : null,
     createdAt: profile.created_at,
   }
 }

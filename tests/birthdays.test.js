@@ -69,3 +69,39 @@ test('dashboard birthday results move February 29 birthdays to March 1 in non-le
     else process.env.SUPABASE_SERVICE_ROLE_KEY = originalServiceRoleKey
   }
 })
+
+test('dashboard birthdays use profile photos until the birthday photo column is migrated', async (t) => {
+  const originalSupabaseUrl = process.env.SUPABASE_URL
+  const originalServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+  process.env.SUPABASE_URL = 'https://example.supabase.co'
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key'
+  const selections = []
+  t.mock.method(console, 'error', () => {})
+  t.mock.method(globalThis, 'fetch', async (input) => {
+    const select = new URL(String(input)).searchParams.get('select')
+    selections.push(select)
+    if (select.includes('birthday_photo_url')) {
+      return Response.json({
+        code: '42703',
+        message: 'column user_profiles.birthday_photo_url does not exist',
+      }, { status: 400 })
+    }
+    return Response.json([{
+      id: '98b0e2b2-ec59-45f2-a728-94883a058013',
+      display_name: 'Birthday Member',
+      birth_date: '1980-03-01',
+      avatar_url: 'https://images.example/profile.jpg',
+    }])
+  })
+
+  try {
+    const celebrants = await listTodayBirthdayCelebrants(new Date('2026-03-01T10:00:00.000Z'))
+    assert.equal(selections.length, 2)
+    assert.equal(celebrants[0].photoUrl, 'https://images.example/profile.jpg')
+  } finally {
+    if (originalSupabaseUrl === undefined) delete process.env.SUPABASE_URL
+    else process.env.SUPABASE_URL = originalSupabaseUrl
+    if (originalServiceRoleKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = originalServiceRoleKey
+  }
+})

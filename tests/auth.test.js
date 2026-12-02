@@ -105,6 +105,59 @@ test('login authenticates with Supabase and returns the assigned profile role', 
   }
 })
 
+test('login remains available until the optional birthday photo column is migrated', async (t) => {
+  const savedEnvironment = {
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY,
+    SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+  }
+  process.env.SUPABASE_URL = 'https://daystar.example'
+  process.env.SUPABASE_ANON_KEY = 'test-anon-key'
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY
+
+  const profileRequests = []
+  t.mock.method(console, 'error', () => {})
+  t.mock.method(globalThis, 'fetch', async (input) => {
+    const url = String(input)
+    if (url.includes('/auth/v1/token')) {
+      return Response.json({
+        access_token: 'access-token',
+        refresh_token: 'refresh-token',
+        expires_in: 3600,
+        user: { id: 'manager-id' },
+      })
+    }
+    if (url.includes('/rest/v1/user_profiles')) {
+      profileRequests.push(new URL(url).searchParams.get('select'))
+      if (profileRequests.at(-1).includes('birthday_photo_url')) {
+        return Response.json({
+          code: '42703',
+          message: 'column user_profiles.birthday_photo_url does not exist',
+        }, { status: 400 })
+      }
+      return Response.json([{
+        id: 'manager-id',
+        display_name: 'Ada Manager',
+        role: 'admin',
+        status: 'active',
+      }])
+    }
+    throw new Error(`Unexpected request: ${url}`)
+  })
+
+  try {
+    const session = await signIn({ identifier: 'ada@daystar.org', password: 'secret' })
+    assert.equal(profileRequests.length, 2)
+    assert.equal(session.user.role, 'admin')
+    assert.equal(session.user.birthdayPhotoUrl, null)
+  } finally {
+    for (const [key, value] of Object.entries(savedEnvironment)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  }
+})
+
 test('worker ID login authenticates using the worker email and returns the worker ID', async (t) => {
   const savedEnvironment = {
     SUPABASE_URL: process.env.SUPABASE_URL,

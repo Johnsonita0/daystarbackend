@@ -42,9 +42,11 @@ function getLagosDate(date) {
 
 export async function listTodayBirthdayCelebrants(date = new Date()) {
   const today = getLagosDate(date)
-  const response = await supabaseRestRequest('user_profiles', {
+  const queryProfiles = (includeBirthdayPhoto) => supabaseRestRequest('user_profiles', {
     query: {
-      select: 'id,display_name,avatar_url,birthday_photo_url,birth_date',
+      select: includeBirthdayPhoto
+        ? 'id,display_name,avatar_url,birthday_photo_url,birth_date'
+        : 'id,display_name,avatar_url,birth_date',
       role: 'in.(member,worker)',
       status: 'eq.active',
       birth_date: 'not.is.null',
@@ -52,6 +54,21 @@ export async function listTodayBirthdayCelebrants(date = new Date()) {
       limit: '1000',
     },
   })
+  let includeBirthdayPhoto = true
+  let response = await queryProfiles(includeBirthdayPhoto)
+  if (!response.ok && response.status === 400) {
+    let error
+    try {
+      error = await response.clone().json()
+    } catch {
+      error = null
+    }
+    if (error?.code === '42703' && String(error.message).includes('birthday_photo_url')) {
+      console.error('Birthday photo database column is missing; apply the updated birthdays migration.')
+      includeBirthdayPhoto = false
+      response = await queryProfiles(includeBirthdayPhoto)
+    }
+  }
   const rows = await readRows(response, 'Today’s birthdays could not be loaded.')
   const february29MovesToMarch1 = today.slice(5) === '03-01'
     && new Date(`${today.slice(0, 4)}-02-29T00:00:00.000Z`).getUTCDate() !== 29
@@ -61,7 +78,7 @@ export async function listTodayBirthdayCelebrants(date = new Date()) {
     .map((row) => ({
       id: row.id,
       displayName: row.display_name,
-      photoUrl: row.birthday_photo_url || row.avatar_url || '',
+      photoUrl: (includeBirthdayPhoto ? row.birthday_photo_url : null) || row.avatar_url || '',
       dayMonth: row.birth_date.slice(5),
     }))
 }
