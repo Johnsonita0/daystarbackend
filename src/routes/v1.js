@@ -25,7 +25,18 @@ import {
   updateAdminMember,
 } from '../services/admin-management.js'
 import { getAdminDashboard, reviewBusinessAd } from '../services/admin.js'
-import { listAdminBirthdays, updateOwnBirthday } from '../services/birthdays.js'
+import {
+  createWorkerAffiliationRequest,
+  listManagedDepartments,
+  removeManagedDepartmentMember,
+  reviewWorkerAffiliationRequest,
+  updateManagedDepartmentMember,
+} from '../services/department-operations.js'
+import {
+  listAdminBirthdays,
+  listTodayBirthdayCelebrants,
+  updateOwnBirthday,
+} from '../services/birthdays.js'
 import { isCronAuthorized, sendTodayBirthdayEmails } from '../services/birthday-email.js'
 import {
   changeOwnPassword,
@@ -58,12 +69,14 @@ import {
   createMemberGalleryPhoto,
   createMemberGalleryUploadUrl,
   createProfilePhotoUploadUrl,
+  createBirthdayPhotoUploadUrl,
   createServicePhoto,
   createServicePhotoUploadUrl,
   listMemberGalleryPhotos,
   listServicePhotos,
   removeSavedServicePhoto,
   saveProfilePhoto,
+  saveBirthdayPhoto,
   saveServicePhoto,
 } from '../services/gallery.js'
 import { requireAuthenticatedUser, requireMember, requireRole } from '../middleware/authentication.js'
@@ -275,6 +288,93 @@ export async function handleV1Route(request, response, requestUrl) {
     const profileId = await requireMember(request)
     sendJson(response, 200, {
       data: await updateOwnBirthday(await readJsonBody(request), profileId),
+    })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/profile/birthday-photo-upload-url' && request.method === 'POST') {
+    const profileId = await requireMember(request)
+    sendJson(response, 201, {
+      data: await createBirthdayPhotoUploadUrl(await readJsonBody(request), profileId),
+    })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/profile/birthday-photo' && request.method === 'PATCH') {
+    const profileId = await requireMember(request)
+    sendJson(response, 200, {
+      data: await saveBirthdayPhoto(await readJsonBody(request), profileId),
+    })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/birthdays/today' && request.method === 'GET') {
+    const user = await requireAuthenticatedUser(request)
+    if (!['member', 'worker'].includes(user.role)) {
+      throw new HttpError(403, 'Birthday celebrations are available to members and workers.')
+    }
+    sendJson(response, 200, { data: await listTodayBirthdayCelebrants() })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/departments/managed' && request.method === 'GET') {
+    const user = await requireAuthenticatedUser(request)
+    if (!['member', 'worker'].includes(user.role)) {
+      throw new HttpError(403, 'Department controls are available to member and worker Heads of Department.')
+    }
+    sendJson(response, 200, { data: await listManagedDepartments(user.id) })
+    return
+  }
+
+  const departmentAffiliation = requestUrl.pathname.match(
+    /^\/api\/v1\/departments\/([0-9a-f-]{36})\/affiliations\/([0-9a-f-]{36})$/i,
+  )
+  if (departmentAffiliation && request.method === 'PATCH') {
+    const user = await requireAuthenticatedUser(request)
+    if (!['member', 'worker'].includes(user.role)) {
+      throw new HttpError(403, 'Only a department Head can review affiliation requests.')
+    }
+    const body = await readJsonBody(request)
+    sendJson(response, 200, {
+      data: await reviewWorkerAffiliationRequest(
+        departmentAffiliation[2],
+        body.decision,
+        user.id,
+      ),
+    })
+    return
+  }
+
+  const managedDepartmentMember = requestUrl.pathname.match(
+    /^\/api\/v1\/departments\/([0-9a-f-]{36})\/members\/([0-9a-f-]{36})$/i,
+  )
+  if (managedDepartmentMember && request.method === 'PATCH') {
+    const user = await requireAuthenticatedUser(request)
+    if (!['member', 'worker'].includes(user.role)) {
+      throw new HttpError(403, 'Only a department Head can manage department positions.')
+    }
+    const body = await readJsonBody(request)
+    sendJson(response, 200, {
+      data: await updateManagedDepartmentMember(
+        managedDepartmentMember[1],
+        managedDepartmentMember[2],
+        body.position,
+        user.id,
+      ),
+    })
+    return
+  }
+  if (managedDepartmentMember && request.method === 'DELETE') {
+    const user = await requireAuthenticatedUser(request)
+    if (!['member', 'worker'].includes(user.role)) {
+      throw new HttpError(403, 'Only a department Head can manage department members.')
+    }
+    sendJson(response, 200, {
+      data: await removeManagedDepartmentMember(
+        managedDepartmentMember[1],
+        managedDepartmentMember[2],
+        user.id,
+      ),
     })
     return
   }
@@ -539,6 +639,21 @@ export async function handleV1Route(request, response, requestUrl) {
     const admin = await requireRole(request, 'admin')
     sendJson(response, 201, {
       data: await createAdminDepartment(await readJsonBody(request), admin.id),
+    })
+    return
+  }
+
+  const adminDepartmentAffiliation = requestUrl.pathname.match(
+    /^\/api\/v1\/admin\/departments\/([0-9a-f-]{36})\/affiliation-requests\/([0-9a-f-]{36})$/,
+  )
+  if (adminDepartmentAffiliation && request.method === 'POST') {
+    const admin = await requireRole(request, 'admin')
+    sendJson(response, 201, {
+      data: await createWorkerAffiliationRequest(
+        adminDepartmentAffiliation[2],
+        adminDepartmentAffiliation[1],
+        admin.id,
+      ),
     })
     return
   }

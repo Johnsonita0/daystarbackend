@@ -69,7 +69,7 @@ async function requestAuth(path, { method = 'GET', body, accessToken, invalidMes
 async function getProfile(userId, accessToken) {
   const response = await supabaseAuthenticatedRestRequest('user_profiles', {
     query: {
-      select: 'id,display_name,phone,email,worker_id,role,status,must_change_password,avatar_url,birth_date,created_at',
+      select: 'id,display_name,phone,email,worker_id,role,status,must_change_password,avatar_url,birth_date,birthday_photo_url,created_at',
       id: `eq.${userId}`,
       limit: '1',
     },
@@ -109,6 +109,7 @@ async function getProfile(userId, accessToken) {
     mustChangePassword: profile.must_change_password === true,
     avatarUrl: profile.avatar_url,
     birthDate: profile.birth_date,
+    birthdayPhotoUrl: profile.birthday_photo_url,
     createdAt: profile.created_at,
   }
 }

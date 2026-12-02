@@ -9,7 +9,8 @@ end;
 $$;
 
 alter table main.user_profiles
-  add column if not exists birth_date date;
+  add column if not exists birth_date date,
+  add column if not exists birthday_photo_url text;
 
 create index if not exists user_profiles_birth_date_idx
   on main.user_profiles (birth_date)

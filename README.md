@@ -96,6 +96,15 @@ configuration; an email address is required. The migration also creates the
 delivery log used to prevent duplicate annual messages. The cron calls the
 admin birthdays route using the `CRON_SECRET` bearer token.
 
+The birthday migration also adds the separate optional `birthday_photo_url`
+field. If `birthdays.sql` was already applied, run the updated migration again
+to add this field. Member and worker dashboards show only the celebrant's name,
+photo, and day/month; the birth year remains private. To enable department
+affiliation requests and Head of Department roster controls, run
+`supabase/department_affiliation.sql` after `supabase/admin_management.sql`.
+Administrators appoint Heads in department management; Heads can review
+requests for their department and manage its active worker roster.
+
 Disable public user sign-up in **Authentication → Settings → User Signups**,
 while keeping the required email/phone password sign-in providers enabled.
 `/register` stores an application only; it does not create an Auth user or

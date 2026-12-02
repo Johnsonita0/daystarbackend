@@ -103,6 +103,27 @@ export async function saveProfilePhoto(body, profileId) {
   return { avatarUrl }
 }
 
+export async function createBirthdayPhotoUploadUrl(body, profileId) {
+  const file = validateImageUpload(body)
+  const upload = await createImageUploadUrl(body, profileBucket, `${profileId}/${randomUUID()}`)
+  return { ...upload, mimeType: file.mimeType }
+}
+
+export async function saveBirthdayPhoto(body, profileId) {
+  const photo = validateProfilePhoto(body, profileId)
+  const { url } = getSupabaseConfig()
+  const birthdayPhotoUrl = `${storageUrl(url, profileBucket, photo.objectPath, 'public')}?v=${Date.now()}`
+  const response = await supabaseRestRequest('user_profiles', {
+    method: 'PATCH',
+    query: { id: `eq.${profileId}` },
+    body: { birthday_photo_url: birthdayPhotoUrl, updated_at: new Date().toISOString() },
+    prefer: 'return=representation',
+  })
+  const rows = await readRows(response, 'Your birthday photo could not be saved.')
+  if (!rows[0]) throw new HttpError(404, 'Your member profile could not be found.')
+  return { birthdayPhotoUrl }
+}
+
 export async function createMemberGalleryUploadUrl(body, profileId) {
   const file = validateImageUpload(body)
   const upload = await createImageUploadUrl(

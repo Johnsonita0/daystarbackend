@@ -29,6 +29,43 @@ export async function updateOwnBirthday(body, profileId) {
   return { birthDate: rows[0].birth_date }
 }
 
+function getLagosDate(date) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Lagos',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date)
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]))
+  return `${values.year}-${values.month}-${values.day}`
+}
+
+export async function listTodayBirthdayCelebrants(date = new Date()) {
+  const today = getLagosDate(date)
+  const response = await supabaseRestRequest('user_profiles', {
+    query: {
+      select: 'id,display_name,avatar_url,birthday_photo_url,birth_date',
+      role: 'in.(member,worker)',
+      status: 'eq.active',
+      birth_date: 'not.is.null',
+      order: 'display_name.asc',
+      limit: '1000',
+    },
+  })
+  const rows = await readRows(response, 'Today’s birthdays could not be loaded.')
+  const february29MovesToMarch1 = today.slice(5) === '03-01'
+    && new Date(`${today.slice(0, 4)}-02-29T00:00:00.000Z`).getUTCDate() !== 29
+  return rows
+    .filter((row) => row.birth_date?.slice(5) === today.slice(5)
+      || (february29MovesToMarch1 && row.birth_date?.slice(5) === '02-29'))
+    .map((row) => ({
+      id: row.id,
+      displayName: row.display_name,
+      photoUrl: row.birthday_photo_url || row.avatar_url || '',
+      dayMonth: row.birth_date.slice(5),
+    }))
+}
+
 export async function listAdminBirthdays() {
   const response = await supabaseRestRequest('user_profiles', {
     query: {

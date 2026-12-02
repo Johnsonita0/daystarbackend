@@ -1,0 +1,216 @@
+import { HttpError } from '../utils/http.js'
+import { validateUuid } from '../validators/admin.js'
+import { supabaseRestRequest } from './supabase.js'
+
+async function readRows(response, message) {
+  if (!response.ok) {
+    if (response.status === 409) throw new HttpError(409, 'A matching department record already exists.')
+    console.error('Department operations request failed with status:', response.status)
+    throw new HttpError(502, message)
+  }
+  try {
+    const rows = await response.json()
+    if (!Array.isArray(rows)) throw new Error('Invalid department response')
+    return rows
+  } catch {
+    throw new HttpError(502, message)
+  }
+}
+
+async function getMembership(departmentId, profileId, message = 'Department membership could not be verified.') {
+  const response = await supabaseRestRequest('department_memberships', {
+    query: {
+      select: 'id,position,profile_id,department_id',
+      department_id: `eq.${departmentId}`,
+      profile_id: `eq.${profileId}`,
+      limit: '1',
+    },
+  })
+  const rows = await readRows(response, message)
+  return rows[0] || null
+}
+
+async function requireDepartmentHead(departmentId, actorId) {
+  const membership = await getMembership(departmentId, actorId, 'Your department access could not be checked.')
+  if (membership?.position !== 'head') {
+    throw new HttpError(403, 'Head of this department access is required.')
+  }
+}
+
+export async function listManagedDepartments(actorId) {
+  const response = await supabaseRestRequest('department_memberships', {
+    query: {
+      select: 'department:departments(id,name,description)',
+      profile_id: `eq.${actorId}`,
+      position: 'eq.head',
+      order: 'created_at.asc',
+    },
+  })
+  const rows = await readRows(response, 'Your department workspace could not be loaded.')
+  const departments = rows.map((row) => row.department).filter(Boolean)
+
+  return Promise.all(departments.map(async (department) => {
+    const [requestResponse, memberResponse] = await Promise.all([
+      supabaseRestRequest('department_affiliation_requests', {
+        query: {
+          select: 'id,created_at,profile_id,profile:user_profiles(id,display_name,email,phone,role,avatar_url)',
+          department_id: `eq.${department.id}`,
+          status: 'eq.pending',
+          order: 'created_at.asc',
+        },
+      }),
+      supabaseRestRequest('department_memberships', {
+        query: {
+          select: 'id,position,profile:user_profiles(id,display_name,email,phone,role,avatar_url)',
+          department_id: `eq.${department.id}`,
+          order: 'created_at.asc',
+        },
+      }),
+    ])
+    const [requests, memberships] = await Promise.all([
+      readRows(requestResponse, 'Department affiliation requests could not be loaded.'),
+      readRows(memberResponse, 'Department members could not be loaded.'),
+    ])
+    return {
+      ...department,
+      requests: requests.map((request) => ({
+        id: request.id,
+        profile: request.profile,
+        createdAt: request.created_at,
+      })),
+      members: memberships.map((membership) => ({
+        id: membership.id,
+        position: membership.position,
+        profile: membership.profile,
+      })),
+    }
+  }))
+}
+
+export async function createWorkerAffiliationRequest(profileId, departmentId, actorId) {
+  const validProfileId = validateUuid(profileId, 'Member ID')
+  const validDepartmentId = validateUuid(departmentId, 'Department ID')
+  const profileResponse = await supabaseRestRequest('user_profiles', {
+    query: {
+      select: 'id,role,status',
+      id: `eq.${validProfileId}`,
+      limit: '1',
+    },
+  })
+  const profiles = await readRows(profileResponse, 'The worker profile could not be verified.')
+  if (!profiles[0]) throw new HttpError(404, 'That worker could not be found.')
+  if (profiles[0].role !== 'worker' || profiles[0].status !== 'active') {
+    throw new HttpError(409, 'Only active workers can request department affiliation.')
+  }
+
+  const departmentResponse = await supabaseRestRequest('departments', {
+    query: { select: 'id', id: `eq.${validDepartmentId}`, limit: '1' },
+  })
+  if (!(await readRows(departmentResponse, 'The selected department could not be verified.'))[0]) {
+    throw new HttpError(404, 'The selected department could not be found.')
+  }
+
+  const membership = await getMembership(validDepartmentId, validProfileId)
+  if (membership) throw new HttpError(409, 'This worker is already affiliated with that department.')
+
+  const existingResponse = await supabaseRestRequest('department_affiliation_requests', {
+    query: {
+      select: 'id,status',
+      department_id: `eq.${validDepartmentId}`,
+      profile_id: `eq.${validProfileId}`,
+      status: 'eq.pending',
+      limit: '1',
+    },
+  })
+  const existing = (await readRows(existingResponse, 'The affiliation request could not be checked.'))[0]
+  if (existing) return { id: existing.id, status: 'pending', alreadyPending: true }
+
+  const response = await supabaseRestRequest('department_affiliation_requests', {
+    method: 'POST',
+    body: {
+      department_id: validDepartmentId,
+      profile_id: validProfileId,
+      requested_by: actorId,
+    },
+    prefer: 'return=representation',
+  })
+  const requests = await readRows(response, 'The department affiliation request could not be submitted.')
+  return { id: requests[0].id, status: requests[0].status, alreadyPending: false }
+}
+
+export async function reviewWorkerAffiliationRequest(requestId, decision, actorId) {
+  const validRequestId = validateUuid(requestId, 'Request ID')
+  if (!['approved', 'rejected'].includes(decision)) {
+    throw new HttpError(400, 'Choose approve or reject for this affiliation request.')
+  }
+  const requestResponse = await supabaseRestRequest('department_affiliation_requests', {
+    query: {
+      select: 'id,department_id',
+      id: `eq.${validRequestId}`,
+      status: 'eq.pending',
+      limit: '1',
+    },
+  })
+  const requests = await readRows(requestResponse, 'The affiliation request could not be loaded.')
+  const affiliation = requests[0]
+  if (!affiliation) throw new HttpError(404, 'This department request is no longer pending.')
+  await requireDepartmentHead(affiliation.department_id, actorId)
+
+  const response = await supabaseRestRequest('rpc/review_department_affiliation', {
+    method: 'POST',
+    body: {
+      p_actor_id: actorId,
+      p_request_id: validRequestId,
+      p_decision: decision,
+    },
+  })
+  if (!response.ok) {
+    console.error('Department affiliation review failed with status:', response.status)
+    throw new HttpError(response.status === 404 ? 404 : 502, 'The department request could not be reviewed.')
+  }
+  return response.json()
+}
+
+export async function updateManagedDepartmentMember(departmentId, profileId, position, actorId) {
+  const validDepartmentId = validateUuid(departmentId, 'Department ID')
+  const validProfileId = validateUuid(profileId, 'Member ID')
+  if (!['member', 'executive'].includes(position)) {
+    throw new HttpError(400, 'A department head can assign only Member or Executive positions.')
+  }
+  await requireDepartmentHead(validDepartmentId, actorId)
+  const membership = await getMembership(validDepartmentId, validProfileId)
+  if (!membership) throw new HttpError(404, 'That member is not in this department.')
+  if (membership.position === 'head') {
+    throw new HttpError(403, 'Only an administrator can change a department head.')
+  }
+
+  const response = await supabaseRestRequest('department_memberships', {
+    method: 'PATCH',
+    query: { department_id: `eq.${validDepartmentId}`, profile_id: `eq.${validProfileId}` },
+    body: { position },
+    prefer: 'return=representation',
+  })
+  const rows = await readRows(response, 'The department position could not be updated.')
+  return rows[0]
+}
+
+export async function removeManagedDepartmentMember(departmentId, profileId, actorId) {
+  const validDepartmentId = validateUuid(departmentId, 'Department ID')
+  const validProfileId = validateUuid(profileId, 'Member ID')
+  await requireDepartmentHead(validDepartmentId, actorId)
+  const membership = await getMembership(validDepartmentId, validProfileId)
+  if (!membership) throw new HttpError(404, 'That member is not in this department.')
+  if (membership.position === 'head') {
+    throw new HttpError(403, 'Only an administrator can remove a department head.')
+  }
+
+  const response = await supabaseRestRequest('department_memberships', {
+    method: 'DELETE',
+    query: { department_id: `eq.${validDepartmentId}`, profile_id: `eq.${validProfileId}` },
+  })
+  if (!response.ok) {
+    console.error('Department member removal failed with status:', response.status)
+    throw new HttpError(502, 'The department member could not be removed.')
+  }
+  return { removed: true }
+}

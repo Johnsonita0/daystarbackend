@@ -112,7 +112,7 @@ test('Vercel auth route returns an API validation response for login', async () 
   })
 })
 
-test('Vercel profile route serves nested photo APIs through the member auth guard', async () => {
+test('Vercel profile and department routes require an authenticated member', async () => {
   const originalVercelValue = process.env.VERCEL
   process.env.VERCEL = '1'
   try {
@@ -120,6 +120,10 @@ test('Vercel profile route serves nested photo APIs through the member auth guar
       { method: 'GET', url: '/api/v1/profile/gallery' },
       { method: 'GET', url: '/api/v1/profile/id-card' },
       { method: 'POST', url: '/api/v1/profile/photo-upload-url' },
+      { method: 'POST', url: '/api/v1/profile/birthday-photo-upload-url' },
+      { method: 'PATCH', url: '/api/v1/profile/birthday-photo' },
+      { method: 'GET', url: '/api/v1/birthdays/today' },
+      { method: 'GET', url: '/api/v1/departments/managed' },
     ]) {
       const response = createResponse()
       await apiHandler(
