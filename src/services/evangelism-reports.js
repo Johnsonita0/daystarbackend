@@ -118,7 +118,7 @@ export async function listAdminEvangelismReports(weekInput, date = new Date()) {
       order: 'display_name.asc',
     }
   const reportQuery = {
-      select: 'id,profile_id,week_start,no_activity,outreach_date,location,people_contacted,first_time_decisions,follow_ups,notes,status,admin_note,submitted_at,updated_at,profile:user_profiles(id,display_name,phone,email,worker_id)',
+      select: 'id,profile_id,week_start,no_activity,outreach_date,location,people_contacted,first_time_decisions,follow_ups,notes,status,admin_note,submitted_at,updated_at,profile:user_profiles!evangelism_reports_profile_id_fkey(id,display_name,phone,email,worker_id)',
       week_start: `eq.${weekStart}`,
       order: 'submitted_at.desc',
     }

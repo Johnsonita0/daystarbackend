@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { getReportWeekRange } from '../src/services/evangelism-reports.js'
+import {
+  getReportWeekRange,
+  listAdminEvangelismReports,
+} from '../src/services/evangelism-reports.js'
 import {
   validateEvangelismReport,
   validateReportWeekStart,
@@ -57,4 +60,31 @@ test('reports reject future outreach dates and impossible decision counts', () =
 test('report week filter must be a Monday date', () => {
   assert.equal(validateReportWeekStart('2024-06-03'), '2024-06-03')
   assert.throws(() => validateReportWeekStart('2024-06-02'), { statusCode: 400 })
+})
+
+test('admin report query selects the worker relationship explicitly', async (t) => {
+  const originalSupabaseUrl = process.env.SUPABASE_URL
+  const originalServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+  process.env.SUPABASE_URL = 'https://example.supabase.co'
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key'
+  const requestedUrls = []
+  t.mock.method(globalThis, 'fetch', async (input) => {
+    requestedUrls.push(new URL(String(input)))
+    return Response.json([])
+  })
+
+  try {
+    await listAdminEvangelismReports('2024-06-03', new Date('2024-06-04T12:00:00.000Z'))
+    const reportRequest = requestedUrls.find((url) => url.pathname.endsWith('/evangelism_reports'))
+    assert.ok(reportRequest)
+    assert.match(
+      reportRequest.searchParams.get('select'),
+      /profile:user_profiles!evangelism_reports_profile_id_fkey\(/,
+    )
+  } finally {
+    if (originalSupabaseUrl === undefined) delete process.env.SUPABASE_URL
+    else process.env.SUPABASE_URL = originalSupabaseUrl
+    if (originalServiceRoleKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = originalServiceRoleKey
+  }
 })
