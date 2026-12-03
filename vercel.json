@@ -3,6 +3,10 @@
     {
       "path": "/api/v1/admin/birthdays",
       "schedule": "0 23 * * *"
+    },
+    {
+      "path": "/api/v1/cron/birthday-sms",
+      "schedule": "0 8 * * *"
     }
   ],
   "rewrites": [

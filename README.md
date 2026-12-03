@@ -44,6 +44,8 @@ Without Supabase configuration, local business submissions are stored in
 - Signed-in member and worker ID card details at `/api/v1/profile/id-card`
 - Media department service photos and member saves at `/api/v1/service-photos`
 - Admin-only department and membership management at `/api/v1/admin/departments`
+- Worker weekly Evangelism reports, admin review, contact actions, and CSV/PDF exports
+- Admin birthday SMS settings and manual messages; member SMS opt-in preferences
 - Admin-only parish advert management at `/api/v1/admin/ads`
 - Admin-only content publishing at `/api/v1/admin/content`
 - Admin-only live stream settings at `/api/v1/admin/live-stream`
@@ -99,11 +101,30 @@ admin birthdays route using the `CRON_SECRET` bearer token.
 The birthday migration also adds the separate optional `birthday_photo_url`
 field. If `birthdays.sql` was already applied, run the updated migration again
 to add this field. Member and worker dashboards show only the celebrant's name,
-photo, and day/month; the birth year remains private. To enable department
-affiliation requests and Head of Department roster controls, run
+photo, and day/month; the birth year remains private.
+
+To enable Termii birthday SMS and weekly Evangelism reports, apply
+`supabase/birthday_sms.sql` after `supabase/birthdays.sql` and
+`supabase/department_operations.sql` after `supabase/admin_management.sql`.
+The department operations migration adds the editable department menus and
+weekly Evangelism report table. To enable department affiliation requests and
+Head of Department roster controls, also apply
 `supabase/department_affiliation.sql` after `supabase/admin_management.sql`.
 Administrators appoint Heads in department management; Heads can review
 requests for their department and manage its active worker roster.
+
+Configure `TERMII_API_KEY`, `TERMII_BASE_URL` (the account-specific HTTPS base
+URL), and `TERMII_SENDER_ID` in the backend environment. Keep the API key
+server-side and never add it to frontend configuration. Members and workers
+must opt in from My Profile before they can receive parish SMS. Admins can
+edit the automatic birthday message and enable daily messages to active,
+opted-in accounts. The SMS cron runs daily at 09:00 WAT (08:00 UTC), using the
+existing `CRON_SECRET`. Automatic sending remains unavailable until Termii is
+configured.
+
+All active workers submit one Evangelism report per Monday-start week,
+including a no-activity report. Administrators can review reports, follow up
+with workers, and export the selected week as PDF or CSV.
 
 Disable public user sign-up in **Authentication → Settings → User Signups**,
 while keeping the required email/phone password sign-in providers enabled.

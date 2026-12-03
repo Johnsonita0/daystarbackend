@@ -42,6 +42,16 @@ async function readRows(response, message, { notFound = false } = {}) {
   }
 }
 
+async function responseHasMissingColumn(response, column) {
+  if (response.status !== 400) return false
+  try {
+    const error = await response.clone().json()
+    return error.code === '42703' && String(error.message).includes(column)
+  } catch {
+    return false
+  }
+}
+
 function rowsToMembers(rows) {
   return rows.map((row) => ({
     id: row.id,
@@ -458,17 +468,25 @@ export async function updateAdminMember(profileId, body, actorId) {
 }
 
 export async function listAdminDepartments() {
-  const response = await supabaseRestRequest('departments', {
+  const queryDepartments = (includeMenuItems) => supabaseRestRequest('departments', {
     query: {
-      select: 'id,name,description,created_at,members:department_memberships(id,position,profile:user_profiles(id,display_name,email,role,status))',
+      select: `id,name,description,${includeMenuItems ? 'menu_items,' : ''}created_at,members:department_memberships(id,position,profile:user_profiles(id,display_name,email,role,status))`,
       order: 'name.asc',
     },
   })
+  let includeMenuItems = true
+  let response = await queryDepartments(includeMenuItems)
+  if (await responseHasMissingColumn(response, 'menu_items')) {
+    console.error('Department operations menu column is missing; apply the department operations migration.')
+    includeMenuItems = false
+    response = await queryDepartments(includeMenuItems)
+  }
   const rows = await readRows(response, 'Departments could not be loaded.')
   return rows.map((row) => ({
     id: row.id,
     name: row.name,
     description: row.description,
+    menuItems: includeMenuItems ? row.menu_items || [] : [],
     createdAt: row.created_at,
     members: (row.members || []).map((member) => ({
       id: member.id,
@@ -486,6 +504,23 @@ export async function createAdminDepartment(body, actorId) {
     prefer: 'return=representation',
   })
   const rows = await readRows(response, 'The department could not be created.')
+  return rows[0]
+}
+
+export async function updateAdminDepartment(departmentId, body) {
+  const validDepartmentId = validateUuid(departmentId, 'Department ID')
+  const department = validateDepartment(body)
+  const response = await supabaseRestRequest('departments', {
+    method: 'PATCH',
+    query: { id: `eq.${validDepartmentId}` },
+    body: department,
+    prefer: 'return=representation',
+  })
+  if (await responseHasMissingColumn(response, 'menu_items')) {
+    throw new HttpError(503, 'Department menus are not set up yet. Apply the department operations database migration.')
+  }
+  const rows = await readRows(response, 'The department could not be updated.')
+  if (!rows[0]) throw new HttpError(404, 'The department could not be found.')
   return rows[0]
 }
 

@@ -21,6 +21,7 @@ import {
   searchAdminMembers,
   updateAdminAdStatus,
   updateAdminContentStatus,
+  updateAdminDepartment,
   updateAdminLiveStream,
   updateAdminMember,
 } from '../services/admin-management.js'
@@ -28,6 +29,7 @@ import { getAdminDashboard, reviewBusinessAd } from '../services/admin.js'
 import {
   createWorkerAffiliationRequest,
   listManagedDepartments,
+  listMyDepartmentWorkspaces,
   removeManagedDepartmentMember,
   reviewWorkerAffiliationRequest,
   updateManagedDepartmentMember,
@@ -38,6 +40,21 @@ import {
   updateOwnBirthday,
 } from '../services/birthdays.js'
 import { isCronAuthorized, sendTodayBirthdayEmails } from '../services/birthday-email.js'
+import {
+  getBirthdaySmsSettings,
+  getOwnSmsPreference,
+  saveBirthdaySmsSettings,
+  sendAdminBirthdaySms,
+  sendTodayBirthdaySms,
+  updateOwnSmsPreference,
+} from '../services/birthday-sms.js'
+import {
+  getWorkerEvangelismReport,
+  listAdminEvangelismReports,
+  reviewAdminEvangelismReport,
+  saveWorkerEvangelismReport,
+  sendWorkerReportSms,
+} from '../services/evangelism-reports.js'
 import {
   changeOwnPassword,
   refreshSession,
@@ -292,6 +309,20 @@ export async function handleV1Route(request, response, requestUrl) {
     return
   }
 
+  if (requestUrl.pathname === '/api/v1/profile/sms-preference' && request.method === 'GET') {
+    const profileId = await requireMember(request)
+    sendJson(response, 200, { data: await getOwnSmsPreference(profileId) })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/profile/sms-preference' && request.method === 'PATCH') {
+    const profileId = await requireMember(request)
+    sendJson(response, 200, {
+      data: await updateOwnSmsPreference(await readJsonBody(request), profileId),
+    })
+    return
+  }
+
   if (requestUrl.pathname === '/api/v1/profile/birthday-photo-upload-url' && request.method === 'POST') {
     const profileId = await requireMember(request)
     sendJson(response, 201, {
@@ -314,6 +345,31 @@ export async function handleV1Route(request, response, requestUrl) {
       throw new HttpError(403, 'Birthday celebrations are available to members and workers.')
     }
     sendJson(response, 200, { data: await listTodayBirthdayCelebrants() })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/worker/evangelism-report' && request.method === 'GET') {
+    const user = await requireAuthenticatedUser(request)
+    if (user.role !== 'worker') throw new HttpError(403, 'Weekly Evangelism reports are for active workers.')
+    sendJson(response, 200, { data: await getWorkerEvangelismReport(user.id) })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/worker/evangelism-report' && request.method === 'POST') {
+    const user = await requireAuthenticatedUser(request)
+    if (user.role !== 'worker') throw new HttpError(403, 'Weekly Evangelism reports are for active workers.')
+    sendJson(response, 201, {
+      data: await saveWorkerEvangelismReport(await readJsonBody(request), user.id),
+    })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/departments/mine' && request.method === 'GET') {
+    const user = await requireAuthenticatedUser(request)
+    if (!['member', 'worker'].includes(user.role)) {
+      throw new HttpError(403, 'Department workspaces are available to members and workers.')
+    }
+    sendJson(response, 200, { data: await listMyDepartmentWorkspaces(user.id) })
     return
   }
 
@@ -521,6 +577,71 @@ export async function handleV1Route(request, response, requestUrl) {
     return
   }
 
+  if (requestUrl.pathname === '/api/v1/cron/birthday-sms' && request.method === 'GET') {
+    if (!isCronAuthorized(request.headers.authorization)) {
+      throw new HttpError(401, 'A valid cron authorization is required.')
+    }
+    sendJson(response, 200, { data: await sendTodayBirthdaySms() })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/admin/birthday-sms/settings' && request.method === 'GET') {
+    await requireRole(request, 'admin')
+    sendJson(response, 200, { data: await getBirthdaySmsSettings() })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/admin/birthday-sms/settings' && request.method === 'PUT') {
+    const admin = await requireRole(request, 'admin')
+    sendJson(response, 200, {
+      data: await saveBirthdaySmsSettings(await readJsonBody(request), admin.id),
+    })
+    return
+  }
+
+  const adminBirthdaySms = requestUrl.pathname.match(
+    /^\/api\/v1\/admin\/members\/([0-9a-f-]{36})\/birthday-sms$/i,
+  )
+  if (adminBirthdaySms && request.method === 'POST') {
+    await requireRole(request, 'admin')
+    sendJson(response, 200, { data: await sendAdminBirthdaySms(adminBirthdaySms[1]) })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/admin/evangelism-reports' && request.method === 'GET') {
+    await requireRole(request, 'admin')
+    sendJson(response, 200, {
+      data: await listAdminEvangelismReports(requestUrl.searchParams.get('weekStart')),
+    })
+    return
+  }
+
+  const adminEvangelismReport = requestUrl.pathname.match(
+    /^\/api\/v1\/admin\/evangelism-reports\/([0-9a-f-]{36})$/i,
+  )
+  if (adminEvangelismReport && request.method === 'PATCH') {
+    const admin = await requireRole(request, 'admin')
+    sendJson(response, 200, {
+      data: await reviewAdminEvangelismReport(
+        adminEvangelismReport[1],
+        await readJsonBody(request),
+        admin.id,
+      ),
+    })
+    return
+  }
+
+  const adminEvangelismSms = requestUrl.pathname.match(
+    /^\/api\/v1\/admin\/evangelism-reports\/workers\/([0-9a-f-]{36})\/sms$/i,
+  )
+  if (adminEvangelismSms && request.method === 'POST') {
+    await requireRole(request, 'admin')
+    sendJson(response, 200, {
+      data: await sendWorkerReportSms(adminEvangelismSms[1], await readJsonBody(request)),
+    })
+    return
+  }
+
   if (requestUrl.pathname === '/api/v1/admin/landing-content' && request.method === 'GET') {
     await requireRole(request, 'admin')
     sendJson(response, 200, { data: await getLandingContent() })
@@ -639,6 +760,17 @@ export async function handleV1Route(request, response, requestUrl) {
     const admin = await requireRole(request, 'admin')
     sendJson(response, 201, {
       data: await createAdminDepartment(await readJsonBody(request), admin.id),
+    })
+    return
+  }
+
+  const adminDepartment = requestUrl.pathname.match(
+    /^\/api\/v1\/admin\/departments\/([0-9a-f-]{36})$/i,
+  )
+  if (adminDepartment && request.method === 'PATCH') {
+    await requireRole(request, 'admin')
+    sendJson(response, 200, {
+      data: await updateAdminDepartment(adminDepartment[1], await readJsonBody(request)),
     })
     return
   }

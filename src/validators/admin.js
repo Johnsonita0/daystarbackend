@@ -299,10 +299,26 @@ export function validateDepartment(body) {
       throw new HttpError(400, 'Department description must be 500 characters or fewer.')
     }
   }
-  return {
+  const department = {
     name: requiredText(body.name, 'Department name', 80),
     description,
   }
+  if (body.menuItems !== undefined) {
+    department.menu_items = validateDepartmentMenuItems(body.menuItems)
+  }
+  return department
+}
+
+export function validateDepartmentMenuItems(value) {
+  if (!Array.isArray(value) || value.length > 12) {
+    throw new HttpError(400, 'A department can have up to 12 menu items.')
+  }
+  const menuItems = value.map((item) => requiredText(item, 'Menu item', 60))
+  const normalized = menuItems.map((item) => item.toLowerCase())
+  if (new Set(normalized).size !== normalized.length) {
+    throw new HttpError(400, 'Department menu items must have unique names.')
+  }
+  return menuItems
 }
 
 export function validateDepartmentPosition(value) {

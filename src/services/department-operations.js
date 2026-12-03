@@ -5,6 +5,23 @@ import { supabaseRestRequest } from './supabase.js'
 async function readRows(response, message) {
   if (!response.ok) {
     if (response.status === 409) throw new HttpError(409, 'A matching department record already exists.')
+    let responseError
+    try {
+      responseError = await response.clone().json()
+    } catch {
+      responseError = null
+    }
+    if (responseError?.code === '42P01') {
+      if (String(responseError.message).includes('department_affiliation_requests')) {
+        throw new HttpError(503, 'Department affiliation is not set up yet. Apply the department affiliation database migration.')
+      }
+      if (String(responseError.message).includes('evangelism_reports')) {
+        throw new HttpError(503, 'Department operations are not set up yet. Apply the department operations database migration.')
+      }
+    }
+    if (responseError?.code === '42703' && String(responseError.message).includes('menu_items')) {
+      throw new HttpError(503, 'Department menus are not set up yet. Apply the department operations database migration.')
+    }
     console.error('Department operations request failed with status:', response.status)
     throw new HttpError(502, message)
   }
@@ -14,6 +31,16 @@ async function readRows(response, message) {
     return rows
   } catch {
     throw new HttpError(502, message)
+  }
+}
+
+async function missingMenuItemsColumn(response) {
+  if (response.status !== 400) return false
+  try {
+    const error = await response.clone().json()
+    return error.code === '42703' && String(error.message).includes('menu_items')
+  } catch {
+    return false
   }
 }
 
@@ -38,14 +65,23 @@ async function requireDepartmentHead(departmentId, actorId) {
 }
 
 export async function listManagedDepartments(actorId) {
-  const response = await supabaseRestRequest('department_memberships', {
+  const queryManaged = (includeMenuItems) => supabaseRestRequest('department_memberships', {
     query: {
-      select: 'department:departments(id,name,description)',
+      select: includeMenuItems
+        ? 'department:departments(id,name,description,menu_items)'
+        : 'department:departments(id,name,description)',
       profile_id: `eq.${actorId}`,
       position: 'eq.head',
       order: 'created_at.asc',
     },
   })
+  let includeMenuItems = true
+  let response = await queryManaged(includeMenuItems)
+  if (await missingMenuItemsColumn(response)) {
+    console.error('Department operations menu column is missing; apply the department operations migration.')
+    includeMenuItems = false
+    response = await queryManaged(includeMenuItems)
+  }
   const rows = await readRows(response, 'Your department workspace could not be loaded.')
   const departments = rows.map((row) => row.department).filter(Boolean)
 
@@ -73,6 +109,7 @@ export async function listManagedDepartments(actorId) {
     ])
     return {
       ...department,
+      menuItems: includeMenuItems && Array.isArray(department.menu_items) ? department.menu_items : [],
       requests: requests.map((request) => ({
         id: request.id,
         profile: request.profile,
@@ -85,6 +122,24 @@ export async function listManagedDepartments(actorId) {
       })),
     }
   }))
+}
+
+export async function listMyDepartmentWorkspaces(actorId) {
+  const response = await supabaseRestRequest('department_memberships', {
+    query: {
+      select: 'position,department:departments(id,name,description,menu_items)',
+      profile_id: `eq.${actorId}`,
+      order: 'created_at.asc',
+    },
+  })
+  const rows = await readRows(response, 'Your department workspaces could not be loaded.')
+  return rows
+    .filter((row) => row.department)
+    .map((row) => ({
+      ...row.department,
+      menuItems: Array.isArray(row.department.menu_items) ? row.department.menu_items : [],
+      position: row.position,
+    }))
 }
 
 export async function createWorkerAffiliationRequest(profileId, departmentId, actorId) {

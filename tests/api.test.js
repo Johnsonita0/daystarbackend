@@ -332,6 +332,28 @@ test('Vercel admin routes reach the API authentication guard', async () => {
   assert.equal(memberImportResponse.statusCode, 401)
 })
 
+test('SMS and Evangelism routes require member, worker, admin, or cron authorization', async () => {
+  const originalVercelValue = process.env.VERCEL
+  process.env.VERCEL = '1'
+  try {
+    for (const { method, url, expectedError } of [
+      { method: 'GET', url: '/api/v1/profile/sms-preference', expectedError: 'Sign in is required.' },
+      { method: 'GET', url: '/api/v1/worker/evangelism-report', expectedError: 'Sign in is required.' },
+      { method: 'GET', url: '/api/v1/admin/birthday-sms/settings', expectedError: 'Sign in is required.' },
+      { method: 'GET', url: '/api/v1/admin/evangelism-reports', expectedError: 'Sign in is required.' },
+      { method: 'GET', url: '/api/v1/cron/birthday-sms', expectedError: 'A valid cron authorization is required.' },
+    ]) {
+      const response = createResponse()
+      await apiHandler({ method, url, headers: {} }, response)
+      assert.equal(response.statusCode, 401, `${method} ${url} should reject unauthenticated requests`)
+      assert.equal(JSON.parse(response.body).error, expectedError)
+    }
+  } finally {
+    if (originalVercelValue === undefined) delete process.env.VERCEL
+    else process.env.VERCEL = originalVercelValue
+  }
+})
+
 test('public membership submissions validate without creating an account', async () => {
   const response = createResponse()
   const request = {
