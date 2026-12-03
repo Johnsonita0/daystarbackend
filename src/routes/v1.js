@@ -41,6 +41,15 @@ import {
 } from '../services/birthdays.js'
 import { isCronAuthorized, sendTodayBirthdayEmails } from '../services/birthday-email.js'
 import {
+  createBirthdayComment,
+  getBirthdayCommunity,
+  listRecentBirthdayComments,
+  removeBirthdayCommentReaction,
+  removeBirthdayPostReaction,
+  setBirthdayCommentReaction,
+  setBirthdayPostReaction,
+} from '../services/birthday-community.js'
+import {
   getBirthdaySmsSettings,
   getOwnSmsPreference,
   saveBirthdaySmsSettings,
@@ -341,10 +350,76 @@ export async function handleV1Route(request, response, requestUrl) {
 
   if (requestUrl.pathname === '/api/v1/birthdays/today' && request.method === 'GET') {
     const user = await requireAuthenticatedUser(request)
-    if (!['member', 'worker'].includes(user.role)) {
-      throw new HttpError(403, 'Birthday celebrations are available to members and workers.')
+    if (!['member', 'worker', 'admin'].includes(user.role)) {
+      throw new HttpError(403, 'Birthday celebrations are available to signed-in parish users.')
     }
     sendJson(response, 200, { data: await listTodayBirthdayCelebrants() })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/birthdays/comments/recent' && request.method === 'GET') {
+    const profileId = await requireMember(request)
+    sendJson(response, 200, { data: await listRecentBirthdayComments(profileId) })
+    return
+  }
+
+  const birthdayCommunity = requestUrl.pathname.match(
+    /^\/api\/v1\/birthdays\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/community$/i,
+  )
+  if (birthdayCommunity && request.method === 'GET') {
+    const profileId = await requireMember(request)
+    sendJson(response, 200, {
+      data: await getBirthdayCommunity(birthdayCommunity[1], profileId),
+    })
+    return
+  }
+
+  const birthdayComments = requestUrl.pathname.match(
+    /^\/api\/v1\/birthdays\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/comments$/i,
+  )
+  if (birthdayComments && request.method === 'POST') {
+    const profileId = await requireMember(request)
+    sendJson(response, 201, {
+      data: await createBirthdayComment(
+        birthdayComments[1],
+        profileId,
+        await readJsonBody(request),
+      ),
+    })
+    return
+  }
+
+  const birthdayPostReaction = requestUrl.pathname.match(
+    /^\/api\/v1\/birthdays\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/reactions$/i,
+  )
+  if (birthdayPostReaction && ['PUT', 'DELETE'].includes(request.method)) {
+    const profileId = await requireMember(request)
+    const data = request.method === 'PUT'
+      ? await setBirthdayPostReaction(
+        birthdayPostReaction[1],
+        profileId,
+        await readJsonBody(request),
+      )
+      : await removeBirthdayPostReaction(birthdayPostReaction[1], profileId)
+    sendJson(response, 200, { data })
+    return
+  }
+
+  const birthdayCommentReaction = requestUrl.pathname.match(
+    /^\/api\/v1\/birthdays\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/comments\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/reactions$/i,
+  )
+  if (birthdayCommentReaction && ['PUT', 'DELETE'].includes(request.method)) {
+    const profileId = await requireMember(request)
+    const [celebrantId, commentId] = birthdayCommentReaction.slice(1)
+    const data = request.method === 'PUT'
+      ? await setBirthdayCommentReaction(
+        celebrantId,
+        commentId,
+        profileId,
+        await readJsonBody(request),
+      )
+      : await removeBirthdayCommentReaction(celebrantId, commentId, profileId)
+    sendJson(response, 200, { data })
     return
   }
 
@@ -917,6 +992,7 @@ export async function handleV1Route(request, response, requestUrl) {
     requestUrl.pathname === '/api/v1/member-applications' ||
     requestUrl.pathname.startsWith('/api/v1/profile') ||
     requestUrl.pathname.startsWith('/api/v1/service-photos') ||
+    requestUrl.pathname.startsWith('/api/v1/birthdays') ||
     requestUrl.pathname === '/api/v1/advertisements' ||
     requestUrl.pathname === '/api/v1/content' ||
     requestUrl.pathname.startsWith('/api/v1/bible/') ||

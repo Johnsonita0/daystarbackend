@@ -46,6 +46,7 @@ Without Supabase configuration, local business submissions are stored in
 - Admin-only department and membership management at `/api/v1/admin/departments`
 - Worker weekly Evangelism reports, admin review, contact actions, and CSV/PDF exports
 - Admin birthday SMS settings and manual messages; member SMS opt-in preferences
+- Signed-in birthday discussions at `/api/v1/birthdays/:celebrantId/community`, with comments, replies, reactions, and recent comments
 - Admin-only parish advert management at `/api/v1/admin/ads`
 - Admin-only content publishing at `/api/v1/admin/content`
 - Admin-only live stream settings at `/api/v1/admin/live-stream`
@@ -87,6 +88,12 @@ To enable image attachments on announcements, run
 `supabase/announcement_images.sql` after `supabase/feature_updates.sql`. It
 updates the parish-content constraint to allow JPEG, PNG, and WebP files from
 the existing public `landing-media` bucket.
+
+To enable celebrant-specific birthday discussions, run
+`supabase/birthday_community.sql` in the Supabase SQL Editor after
+`supabase/main.sql`. Discussion data is accessed through the authenticated
+backend using the service role; direct anonymous and authenticated table access
+is disabled by row-level security and grants.
 
 To enable private birthday reminders, run `supabase/birthdays.sql` after
 `supabase/main.sql`. Members and workers can manage their own birthday in

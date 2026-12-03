@@ -123,6 +123,11 @@ test('Vercel profile and department routes require an authenticated member', asy
       { method: 'POST', url: '/api/v1/profile/birthday-photo-upload-url' },
       { method: 'PATCH', url: '/api/v1/profile/birthday-photo' },
       { method: 'GET', url: '/api/v1/birthdays/today' },
+      { method: 'GET', url: '/api/v1/birthdays/comments/recent' },
+      { method: 'GET', url: '/api/v1/birthdays/98b0e2b2-ec59-45f2-a728-94883a058013/community' },
+      { method: 'POST', url: '/api/v1/birthdays/98b0e2b2-ec59-45f2-a728-94883a058013/comments' },
+      { method: 'PUT', url: '/api/v1/birthdays/98b0e2b2-ec59-45f2-a728-94883a058013/reactions' },
+      { method: 'DELETE', url: '/api/v1/birthdays/98b0e2b2-ec59-45f2-a728-94883a058013/comments/c0d8c1d9-4d31-4c61-a0cc-48d3b3d19f90/reactions' },
       { method: 'GET', url: '/api/v1/departments/managed' },
     ]) {
       const response = createResponse()
