@@ -15,6 +15,14 @@ export function getSupabaseConfig({
   return { url, anonKey, serviceRoleKey }
 }
 
+export function getPublicRealtimeConfig() {
+  const { url, anonKey } = getSupabaseConfig({
+    requireAnonKey: true,
+    requireServiceRoleKey: false,
+  })
+  return { url, anonKey }
+}
+
 export async function supabaseAuthenticatedRestRequest(resource, {
   query = {},
   accessToken,

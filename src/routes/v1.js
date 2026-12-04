@@ -35,6 +35,13 @@ import {
   updateManagedDepartmentMember,
 } from '../services/department-operations.js'
 import {
+  createCommunityMessage,
+  listCommunityMessages,
+  listCommunityRooms,
+  removeCommunityMessage,
+  updateCommunityRoomMember,
+} from '../services/community.js'
+import {
   listAdminBirthdays,
   listTodayBirthdayCelebrants,
   updateOwnBirthday,
@@ -116,8 +123,14 @@ import {
   updateOfferingAccount,
   getOfferingSetupStatus,
 } from '../services/offering.js'
+import { getPublicRealtimeConfig } from '../services/supabase.js'
 
 export async function handleV1Route(request, response, requestUrl) {
+  if (requestUrl.pathname === '/api/v1/realtime/config' && request.method === 'GET') {
+    sendJson(response, 200, { data: getPublicRealtimeConfig() })
+    return
+  }
+
   if (requestUrl.pathname === '/api/v1/auth/login' && request.method === 'POST') {
     const session = await signIn(await readJsonBody(request))
     sendJson(response, 200, { data: session })
@@ -173,6 +186,55 @@ export async function handleV1Route(request, response, requestUrl) {
     if (!token) throw new HttpError(401, 'Sign in is required.')
     await signOut(token)
     sendJson(response, 200, { data: { signedOut: true } })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/community/rooms' && request.method === 'GET') {
+    const user = await requireAuthenticatedUser(request)
+    if (user.mustChangePassword) {
+      throw new HttpError(403, 'Set a new password before accessing community rooms.')
+    }
+    sendJson(response, 200, { data: await listCommunityRooms(user) })
+    return
+  }
+
+  const communityMessages = requestUrl.pathname.match(
+    /^\/api\/v1\/community\/rooms\/([0-9a-f-]{36})\/messages(?:\/([0-9a-f-]{36}))?$/i,
+  )
+  if (communityMessages) {
+    const user = await requireAuthenticatedUser(request)
+    if (user.mustChangePassword) {
+      throw new HttpError(403, 'Set a new password before accessing community rooms.')
+    }
+    const [, roomId, messageId] = communityMessages
+    if (request.method === 'GET' && !messageId) {
+      sendJson(response, 200, { data: await listCommunityMessages(roomId, user) })
+      return
+    }
+    if (request.method === 'POST' && !messageId) {
+      const body = await readJsonBody(request)
+      sendJson(response, 201, { data: await createCommunityMessage(roomId, body.message, user) })
+      return
+    }
+    if (request.method === 'DELETE' && messageId) {
+      sendJson(response, 200, { data: await removeCommunityMessage(roomId, messageId, user) })
+      return
+    }
+  }
+
+  const communityRoomMember = requestUrl.pathname.match(
+    /^\/api\/v1\/admin\/community\/rooms\/([0-9a-f-]{36})\/members\/([0-9a-f-]{36})$/i,
+  )
+  if (communityRoomMember && ['POST', 'DELETE'].includes(request.method)) {
+    const admin = await requireRole(request, 'admin')
+    sendJson(response, request.method === 'POST' ? 201 : 200, {
+      data: await updateCommunityRoomMember(
+        communityRoomMember[1],
+        communityRoomMember[2],
+        request.method === 'POST',
+        admin.id,
+      ),
+    })
     return
   }
 

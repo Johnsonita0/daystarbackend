@@ -32,6 +32,36 @@ test('Vercel API route serves the health endpoint', async () => {
   })
 })
 
+test('realtime configuration exposes only the public Supabase key', async () => {
+  const savedEnvironment = {
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY,
+    SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+  }
+  process.env.SUPABASE_URL = 'https://example.supabase.co'
+  process.env.SUPABASE_ANON_KEY = 'public-anon-key'
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'private-service-role-key'
+
+  try {
+    const response = createResponse()
+    await apiHandler(
+      { method: 'GET', url: '/api/v1/realtime/config', headers: {} },
+      response,
+    )
+
+    assert.equal(response.statusCode, 200)
+    assert.deepEqual(JSON.parse(response.body), {
+      data: { url: 'https://example.supabase.co', anonKey: 'public-anon-key' },
+    })
+    assert.doesNotMatch(response.body, /private-service-role-key/)
+  } finally {
+    for (const [key, value] of Object.entries(savedEnvironment)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  }
+})
+
 test('Offering accounts explain missing service-role table grants', async () => {
   const originalFetch = globalThis.fetch
   const originalSupabaseUrl = process.env.SUPABASE_URL
@@ -125,6 +155,10 @@ test('Vercel profile and department routes require an authenticated member', asy
       { method: 'GET', url: '/api/v1/birthdays/today' },
       { method: 'GET', url: '/api/v1/birthdays/comments/recent' },
       { method: 'GET', url: '/api/v1/birthdays/98b0e2b2-ec59-45f2-a728-94883a058013/community' },
+      { method: 'GET', url: '/api/v1/community/rooms' },
+      { method: 'GET', url: '/api/v1/community/rooms/98b0e2b2-ec59-45f2-a728-94883a058013/messages' },
+      { method: 'POST', url: '/api/v1/community/rooms/98b0e2b2-ec59-45f2-a728-94883a058013/messages' },
+      { method: 'POST', url: '/api/v1/admin/community/rooms/98b0e2b2-ec59-45f2-a728-94883a058013/members/98b0e2b2-ec59-45f2-a728-94883a058014' },
       { method: 'POST', url: '/api/v1/birthdays/98b0e2b2-ec59-45f2-a728-94883a058013/comments' },
       { method: 'PUT', url: '/api/v1/birthdays/98b0e2b2-ec59-45f2-a728-94883a058013/reactions' },
       { method: 'DELETE', url: '/api/v1/birthdays/98b0e2b2-ec59-45f2-a728-94883a058013/comments/c0d8c1d9-4d31-4c61-a0cc-48d3b3d19f90/reactions' },

@@ -536,15 +536,13 @@ export async function assignDepartmentMember(departmentId, profileId, body) {
   if (profileRows[0].status !== 'active') {
     throw new HttpError(409, 'Only active members can be assigned to a department.')
   }
-  const response = await supabaseRestRequest('department_memberships', {
+  const response = await supabaseRestRequest('rpc/assign_department_member', {
     method: 'POST',
-    query: { on_conflict: 'department_id,profile_id' },
     body: {
-      department_id: validDepartmentId,
-      profile_id: validProfileId,
-      position,
+      p_department_id: validDepartmentId,
+      p_profile_id: validProfileId,
+      p_position: position,
     },
-    prefer: 'resolution=merge-duplicates,return=representation',
   })
   const rows = await readRows(response, 'The department assignment could not be saved.')
   return rows[0]

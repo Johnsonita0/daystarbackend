@@ -12,7 +12,11 @@ import {
   validateMemberUpdate,
   validateParishAd,
 } from '../src/validators/admin.js'
-import { createAdminContent, updateAdminMember } from '../src/services/admin-management.js'
+import {
+  assignDepartmentMember,
+  createAdminContent,
+  updateAdminMember,
+} from '../src/services/admin-management.js'
 
 test('member updates permit only member or worker account roles', () => {
   const changes = validateMemberUpdate({
@@ -95,6 +99,52 @@ test('department positions are limited to head, executive, and member', () => {
   assert.equal(validateDepartmentPosition('head'), 'head')
   assert.equal(validateDepartmentPosition('executive'), 'executive')
   assert.throws(() => validateDepartmentPosition('admin'), /Choose Head, Executive, or Member/)
+})
+
+test('admin department assignments use the atomic membership RPC', async (t) => {
+  const savedEnvironment = {
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+  }
+  process.env.SUPABASE_URL = 'https://daystar.example'
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key'
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
+    const url = new URL(String(input))
+    requests.push({ url, options })
+    if (url.pathname.endsWith('/user_profiles')) {
+      return Response.json([{ id: '123e4567-e89b-12d3-a456-426614174000', status: 'active' }])
+    }
+    if (url.pathname.endsWith('/rpc/assign_department_member')) {
+      return Response.json([{
+        id: '123e4567-e89b-12d3-a456-426614174003',
+        department_id: '123e4567-e89b-12d3-a456-426614174001',
+        profile_id: '123e4567-e89b-12d3-a456-426614174000',
+        position: 'head',
+      }])
+    }
+    throw new Error(`Unexpected request: ${url}`)
+  })
+
+  try {
+    const assignment = await assignDepartmentMember(
+      '123e4567-e89b-12d3-a456-426614174001',
+      '123e4567-e89b-12d3-a456-426614174000',
+      { position: 'head' },
+    )
+    assert.equal(assignment.position, 'head')
+    assert.equal(requests[1].options.method, 'POST')
+    assert.deepEqual(JSON.parse(requests[1].options.body), {
+      p_department_id: '123e4567-e89b-12d3-a456-426614174001',
+      p_profile_id: '123e4567-e89b-12d3-a456-426614174000',
+      p_position: 'head',
+    })
+  } finally {
+    for (const [key, value] of Object.entries(savedEnvironment)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  }
 })
 
 test('admin ads reject unsafe protocols and preserve secure target URLs', () => {

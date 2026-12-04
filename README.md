@@ -27,6 +27,7 @@ Without Supabase configuration, local business submissions are stored in
 ## API routes
 
 - `GET /api/v1/health`
+- `GET /api/v1/realtime/config` for the public Supabase Realtime connection settings
 - `GET /api/v1/dashboard`
 - `GET /api/v1/businesses` with optional `search` and `category` query values
 - `POST /api/v1/business-submissions`
@@ -47,6 +48,8 @@ Without Supabase configuration, local business submissions are stored in
 - Worker weekly Evangelism reports, admin review, contact actions, and CSV/PDF exports
 - Admin birthday SMS settings and manual messages; member SMS opt-in preferences
 - Signed-in birthday discussions at `/api/v1/birthdays/:celebrantId/community`, with comments, replies, reactions, and recent comments
+- Signed-in private department and interest-group chat rooms at `/api/v1/community/rooms`; administrators assign Men, Women, and Youth group membership
+- Administrator and department-head chat moderation, with department-room access following department membership
 - Admin-only parish advert management at `/api/v1/admin/ads`
 - Admin-only content publishing at `/api/v1/admin/content`
 - Admin-only live stream settings at `/api/v1/admin/live-stream`
@@ -77,6 +80,17 @@ migration makes non-admin profiles pending by default without changing
 existing active profiles; the management migration adds membership
 applications, first-login password flags, sermon metadata, photo galleries,
 and Storage buckets with image and media size limits.
+
+After applying `admin_management.sql` and `department_operations.sql`, run
+`supabase/department_head_assignment.sql` to enable safe Head appointments and
+replacement. Run `supabase/community_chats.sql` to create private chat rooms;
+department rooms follow department memberships, while administrators manually
+assign members to Men, Women, and Teenagers & Youth rooms. After applying all
+feature migrations, including `community_chats.sql`, run
+`supabase/app_realtime.sql` to broadcast data-change notifications to connected
+clients. The broadcast contains table names and operation types only; clients
+reload changed data through the authenticated API. Re-run the realtime script
+after adding new tables to the `main` schema.
 
 Before deploying the worker-ID, landing-page editor, and visit-planner features,
 run `supabase/feature_updates.sql` in the Supabase SQL Editor after the existing
