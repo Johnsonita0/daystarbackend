@@ -1,6 +1,7 @@
 import { HttpError } from '../utils/http.js'
 import {
   validateLoginCredentials,
+  validatePasswordChange,
   validateSignInCodeRequest,
   validateSignInCodeVerification,
 } from '../validators/auth.js'
@@ -9,6 +10,7 @@ import {
   supabaseAuthenticatedRestRequest,
   supabaseRestRequest,
 } from './supabase.js'
+import { getLockPinStatus } from './lock-screen.js'
 import { sendPasswordChangedNotification } from './transactional-email.js'
 
 function authConfig() {
@@ -67,12 +69,13 @@ async function requestAuth(path, { method = 'GET', body, accessToken, invalidMes
 }
 
 async function getProfile(userId, accessToken) {
-  const queryProfile = (includeBirthdayPhoto) => supabaseAuthenticatedRestRequest('user_profiles', {
+  const queryProfile = (includeBirthdayPhoto, includeLockPinRequired = true) => supabaseAuthenticatedRestRequest('user_profiles', {
     query: {
       select: [
         'id', 'display_name', 'phone', 'email', 'worker_id', 'role', 'status',
         'must_change_password', 'avatar_url', 'birth_date',
         ...(includeBirthdayPhoto ? ['birthday_photo_url'] : []),
+        ...(includeLockPinRequired ? ['lock_pin_required'] : []),
         'created_at',
       ].join(','),
       id: `eq.${userId}`,
@@ -81,8 +84,9 @@ async function getProfile(userId, accessToken) {
     accessToken,
   })
   let includeBirthdayPhoto = true
+  let includeLockPinRequired = true
   let response = await queryProfile(includeBirthdayPhoto)
-  if (!response.ok && response.status === 400) {
+  for (let attempt = 0; !response.ok && response.status === 400 && attempt < 2; attempt += 1) {
     let error
     try {
       error = await response.clone().json()
@@ -92,8 +96,13 @@ async function getProfile(userId, accessToken) {
     if (error?.code === '42703' && String(error.message).includes('birthday_photo_url')) {
       console.error('Birthday photo database column is missing; apply the updated birthdays migration.')
       includeBirthdayPhoto = false
-      response = await queryProfile(includeBirthdayPhoto)
+    } else if (error?.code === '42703' && String(error.message).includes('lock_pin_required')) {
+      console.error('Lock PIN profile column is missing; apply the lock screen PIN migration.')
+      includeLockPinRequired = false
+    } else {
+      break
     }
+    response = await queryProfile(includeBirthdayPhoto, includeLockPinRequired)
   }
 
   if (!response.ok) {
@@ -127,6 +136,7 @@ async function getProfile(userId, accessToken) {
     workerId: profile.worker_id,
     role: profile.role,
     mustChangePassword: profile.must_change_password === true,
+    lockPinRequired: profile.lock_pin_required === true,
     avatarUrl: profile.avatar_url,
     birthDate: profile.birth_date,
     birthdayPhotoUrl: includeBirthdayPhoto ? profile.birthday_photo_url : null,
@@ -275,6 +285,8 @@ export async function signOut(accessToken) {
 
 export async function changeOwnPassword(accessToken, user) {
   const { url, serviceRoleKey } = getSupabaseConfig()
+  const { hasPin } = await getLockPinStatus(user.id)
+  const lockPinRequired = !hasPin
   const response = await requestAuth('user', {
     method: 'PUT',
     body: { password: user.password },
@@ -298,6 +310,7 @@ export async function changeOwnPassword(accessToken, user) {
       },
       body: JSON.stringify({
         must_change_password: false,
+        lock_pin_required: lockPinRequired,
         updated_at: new Date().toISOString(),
       }),
     })
@@ -319,5 +332,38 @@ export async function changeOwnPassword(accessToken, user) {
     emailNotification = { sent: false, reason: 'delivery_failed' }
   }
 
-  return { id: user.id, mustChangePassword: false, emailNotification }
+  return { id: user.id, mustChangePassword: false, lockPinRequired, emailNotification }
+}
+
+export async function changeOwnPasswordWithCurrent(accessToken, user, body) {
+  const { currentPassword, newPassword } = validatePasswordChange(body)
+  const identifier = user.workerId
+    ? { workerId: user.workerId }
+    : user.email
+      ? { email: user.email }
+      : { phone: user.phone }
+  const credentials = await credentialsForIdentifier(identifier, currentPassword)
+  const verified = await requestAuth('token?grant_type=password', {
+    method: 'POST',
+    body: credentials,
+    invalidMessage: 'Your current password is incorrect.',
+  })
+  if (verified.user?.id !== user.id) throw new HttpError(401, 'Your current password is incorrect.')
+
+  const response = await requestAuth('user', {
+    method: 'PUT',
+    body: { password: newPassword },
+    accessToken,
+    invalidMessage: 'Your session has expired. Sign in again.',
+  })
+  if (!response.id) throw new HttpError(502, 'The password update returned an invalid response.')
+
+  let emailNotification
+  try {
+    emailNotification = await sendPasswordChangedNotification(user)
+  } catch (error) {
+    console.error('Password-change email notification failed:', error)
+    emailNotification = { sent: false, reason: 'delivery_failed' }
+  }
+  return { updated: true, emailNotification }
 }

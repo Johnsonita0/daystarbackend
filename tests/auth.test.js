@@ -1,12 +1,21 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  validateLockPin,
   validateLoginCredentials,
+  validatePasswordChange,
   validateSignInCodeRequest,
   validateSignInCodeVerification,
 } from '../src/validators/auth.js'
 import { requireAuthenticatedUser } from '../src/middleware/authentication.js'
-import { requestSignInCode, signIn, signOut, verifySignInCode } from '../src/services/auth.js'
+import {
+  changeOwnPassword,
+  changeOwnPasswordWithCurrent,
+  requestSignInCode,
+  signIn,
+  signOut,
+  verifySignInCode,
+} from '../src/services/auth.js'
 import { HttpError } from '../src/utils/http.js'
 
 test('login accepts an email and preserves the password', () => {
@@ -43,6 +52,21 @@ test('one-time sign-in codes require exactly six digits', () => {
     () => validateSignInCodeVerification({ identifier: 'worker@daystar.org', code: '12345' }),
     /six-digit sign-in code/,
   )
+})
+
+test('lock PINs require four digits and account password changes require the current password', () => {
+  assert.equal(validateLockPin('0427'), '0427')
+  assert.throws(() => validateLockPin('427'), /four-digit PIN/)
+  assert.throws(() => validateLockPin('12a4'), /four-digit PIN/)
+  assert.deepEqual(validatePasswordChange({
+    currentPassword: 'old password',
+    newPassword: 'a sufficiently long password',
+  }), {
+    currentPassword: 'old password',
+    newPassword: 'a sufficiently long password',
+  })
+  assert.throws(() => validatePasswordChange({ newPassword: 'a sufficiently long password' }), /current password/)
+  assert.throws(() => validatePasswordChange({ currentPassword: 'old', newPassword: 'short' }), /at least 12 characters/)
 })
 
 test('login rejects a phone number without an international country code', () => {
@@ -331,4 +355,82 @@ test('authenticated routes reject missing bearer tokens', async () => {
     requireAuthenticatedUser({ headers: {} }),
     (error) => error instanceof HttpError && error.statusCode === 401,
   )
+})
+
+test('first password setup requires lock PIN creation', async (t) => {
+  const savedEnvironment = {
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY,
+    SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+  }
+  process.env.SUPABASE_URL = 'https://daystar.example'
+  process.env.SUPABASE_ANON_KEY = 'test-anon-key'
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key'
+  let profileUpdate
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
+    const url = String(input)
+    if (url.includes('/rest/v1/user_lock_pins')) return Response.json([])
+    if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'manager-id' })
+    if (url.includes('/rest/v1/user_profiles')) {
+      profileUpdate = JSON.parse(options.body)
+      return new Response(null, { status: 204 })
+    }
+    throw new Error(`Unexpected request: ${url}`)
+  })
+
+  try {
+    const result = await changeOwnPassword('access-token', {
+      id: 'manager-id',
+      password: 'a sufficiently long password',
+    })
+    assert.equal(result.lockPinRequired, true)
+    assert.equal(profileUpdate.must_change_password, false)
+    assert.equal(profileUpdate.lock_pin_required, true)
+  } finally {
+    for (const [key, value] of Object.entries(savedEnvironment)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  }
+})
+
+test('Settings password change verifies the current password before updating', async (t) => {
+  const savedEnvironment = {
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY,
+  }
+  process.env.SUPABASE_URL = 'https://daystar.example'
+  process.env.SUPABASE_ANON_KEY = 'test-anon-key'
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
+    const url = String(input)
+    requests.push({ url, options })
+    if (url.includes('/auth/v1/token')) {
+      return new Response(JSON.stringify({ msg: 'Invalid login credentials' }), { status: 400 })
+    }
+    throw new Error(`Unexpected request: ${url}`)
+  })
+
+  try {
+    await assert.rejects(
+      changeOwnPasswordWithCurrent('access-token', {
+        id: 'manager-id',
+        email: 'ada@daystar.org',
+      }, {
+        currentPassword: 'wrong password',
+        newPassword: 'a sufficiently long password',
+      }),
+      /current password is incorrect/,
+    )
+    assert.equal(requests.length, 1)
+    assert.deepEqual(JSON.parse(requests[0].options.body), {
+      email: 'ada@daystar.org',
+      password: 'wrong password',
+    })
+  } finally {
+    for (const [key, value] of Object.entries(savedEnvironment)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  }
 })

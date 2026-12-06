@@ -148,6 +148,10 @@ test('Vercel profile and department routes require an authenticated member', asy
   try {
     for (const { method, url } of [
       { method: 'GET', url: '/api/v1/profile/gallery' },
+      { method: 'GET', url: '/api/v1/auth/lock-pin' },
+      { method: 'POST', url: '/api/v1/auth/lock-pin' },
+      { method: 'POST', url: '/api/v1/auth/lock-pin/verify' },
+      { method: 'POST', url: '/api/v1/auth/update-password' },
       { method: 'GET', url: '/api/v1/profile/id-card' },
       { method: 'POST', url: '/api/v1/profile/photo-upload-url' },
       { method: 'POST', url: '/api/v1/profile/birthday-photo-upload-url' },

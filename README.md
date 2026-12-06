@@ -124,6 +124,12 @@ field. If `birthdays.sql` was already applied, run the updated migration again
 to add this field. Member and worker dashboards show only the celebrant's name,
 photo, and day/month; the birth year remains private.
 
+Before deploying the inactivity lock screen, run `supabase/lock_screen_pins.sql`
+in the Supabase SQL Editor. It adds the first-login PIN setup flag and the
+private PIN hash table. PINs are salted and hashed by the backend; only the
+service role can read or update PIN records. The migration must be applied
+before users complete first-login password setup.
+
 To enable Termii birthday SMS and weekly Evangelism reports, apply
 `supabase/birthday_sms.sql` after `supabase/birthdays.sql` and
 `supabase/department_operations.sql` after `supabase/admin_management.sql`.

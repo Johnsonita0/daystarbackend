@@ -42,3 +42,22 @@ export function validateSignInCodeVerification(body) {
   if (!/^\d{6}$/.test(code)) throw new HttpError(400, 'Enter the six-digit sign-in code.')
   return { ...normalizeIdentifier(body.identifier), code }
 }
+
+export function validateLockPin(value) {
+  if (typeof value !== 'string' || !/^\d{4}$/.test(value)) {
+    throw new HttpError(400, 'Enter a four-digit PIN.')
+  }
+  return value
+}
+
+export function validatePasswordChange(body) {
+  const currentPassword = typeof body.currentPassword === 'string' ? body.currentPassword : ''
+  const newPassword = typeof body.newPassword === 'string' ? body.newPassword : ''
+  if (!currentPassword || currentPassword.length > 256) {
+    throw new HttpError(400, 'Enter your current password.')
+  }
+  if (newPassword.length < 12 || newPassword.length > 256) {
+    throw new HttpError(400, 'Choose a new password with at least 12 characters.')
+  }
+  return { currentPassword, newPassword }
+}

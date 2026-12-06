@@ -74,12 +74,14 @@ import {
 } from '../services/evangelism-reports.js'
 import {
   changeOwnPassword,
+  changeOwnPasswordWithCurrent,
   refreshSession,
   requestSignInCode,
   signIn,
   signOut,
   verifySignInCode,
 } from '../services/auth.js'
+import { getLockPinStatus, saveLockPin, verifyLockPin } from '../services/lock-screen.js'
 import { listAdvertisements } from '../services/businesses.js'
 import {
   getBibleChapter,
@@ -170,6 +172,39 @@ export async function handleV1Route(request, response, requestUrl) {
     const token = request.headers.authorization.match(/^Bearer\s+(.+)$/i)[1]
     sendJson(response, 200, {
       data: await changeOwnPassword(token, { id: user.id, password: body.newPassword }),
+    })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/auth/lock-pin') {
+    const user = await requireAuthenticatedUser(request)
+    if (user.mustChangePassword) throw new HttpError(403, 'Set your new password before creating a lock PIN.')
+    if (request.method === 'GET') {
+      sendJson(response, 200, {
+        data: { ...(await getLockPinStatus(user.id)), lockPinRequired: user.lockPinRequired },
+      })
+      return
+    }
+    if (request.method === 'POST') {
+      sendJson(response, 200, { data: await saveLockPin(user.id, await readJsonBody(request)) })
+      return
+    }
+  }
+
+  if (requestUrl.pathname === '/api/v1/auth/lock-pin/verify' && request.method === 'POST') {
+    const user = await requireAuthenticatedUser(request)
+    if (user.mustChangePassword) throw new HttpError(403, 'Set your new password before unlocking your workspace.')
+    const body = await readJsonBody(request)
+    sendJson(response, 200, { data: await verifyLockPin(user.id, body.pin) })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/auth/update-password' && request.method === 'POST') {
+    const user = await requireAuthenticatedUser(request)
+    if (user.mustChangePassword) throw new HttpError(409, 'Use first-login password setup for this account.')
+    const token = request.headers.authorization.match(/^Bearer\s+(.+)$/i)[1]
+    sendJson(response, 200, {
+      data: await changeOwnPasswordWithCurrent(token, user, await readJsonBody(request)),
     })
     return
   }
