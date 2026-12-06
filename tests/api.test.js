@@ -334,6 +334,13 @@ test('Vercel admin routes reach the API authentication guard', async () => {
     assert.equal(response.statusCode, 401, `${route} should require an administrator`)
   }
 
+  const stopStreamResponse = createResponse()
+  await apiHandler(
+    { method: 'POST', url: '/api/v1/live-stream/stop', headers: {} },
+    stopStreamResponse,
+  )
+  assert.equal(stopStreamResponse.statusCode, 401)
+
   const uploadResponse = createResponse()
   await apiHandler(
     {

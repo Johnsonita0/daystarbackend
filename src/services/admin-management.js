@@ -737,3 +737,33 @@ export async function updateAdminLiveStream(body, actorId) {
   const rows = await readRows(response, 'The livestream settings could not be saved.')
   return createStreamView(rows[0])
 }
+
+export async function stopLiveStream(actor) {
+  if (actor.mustChangePassword) {
+    throw new HttpError(403, 'Set a new password before accessing your Daystar workspace.')
+  }
+  if (actor.role !== 'admin') {
+    if (!['member', 'worker'].includes(actor.role)) {
+      throw new HttpError(403, 'You do not have permission to stop the live stream.')
+    }
+    const membershipResponse = await supabaseRestRequest('department_memberships', {
+      query: {
+        select: 'position,department:departments(name)',
+        profile_id: `eq.${actor.id}`,
+        position: 'eq.head',
+      },
+    })
+    const memberships = await readRows(membershipResponse, 'Your stream controls could not be checked.')
+    const canStop = memberships.some(({ department }) => /\b(media|technical)\b/i.test(department?.name || ''))
+    if (!canStop) throw new HttpError(403, 'Only administrators and Media or Technical department Heads can stop the live stream.')
+  }
+
+  const settings = await getStreamSettings()
+  if (!settings) return null
+  return updateAdminLiveStream({
+    title: settings.title,
+    platform: settings.platform,
+    streamUrl: settings.stream_url,
+    isLive: false,
+  }, actor.id)
+}

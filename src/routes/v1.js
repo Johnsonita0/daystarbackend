@@ -19,6 +19,7 @@ import {
   removeDepartmentMember,
   reviewMemberApplication,
   searchAdminMembers,
+  stopLiveStream,
   updateAdminAdStatus,
   updateAdminContentStatus,
   updateAdminDepartment,
@@ -1017,6 +1018,11 @@ export async function handleV1Route(request, response, requestUrl) {
     sendJson(response, 200, {
       data: await updateAdminLiveStream(await readJsonBody(request), admin.id),
     })
+    return
+  }
+  if (requestUrl.pathname === '/api/v1/live-stream/stop' && request.method === 'POST') {
+    const user = await requireAuthenticatedUser(request)
+    sendJson(response, 200, { data: await stopLiveStream(user) })
     return
   }
 
