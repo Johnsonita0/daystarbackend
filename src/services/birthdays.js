@@ -40,31 +40,7 @@ function getLagosDate(date) {
   return `${values.year}-${values.month}-${values.day}`
 }
 
-function isLeapYear(year) {
-  return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
-}
-
-function getDaysSinceBirthday(birthDate, today) {
-  if (typeof birthDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) return null
-
-  const [year, month, day] = today.split('-').map(Number)
-  const todayOrdinal = Date.UTC(year, month - 1, day)
-  const monthDay = birthDate.slice(5)
-  const occurrenceForYear = (birthdayYear) => {
-    let [birthdayMonth, birthdayDay] = monthDay.split('-').map(Number)
-    if (birthdayMonth === 2 && birthdayDay === 29 && !isLeapYear(birthdayYear)) {
-      birthdayMonth = 3
-      birthdayDay = 1
-    }
-    return Date.UTC(birthdayYear, birthdayMonth - 1, birthdayDay)
-  }
-
-  let birthdayOrdinal = occurrenceForYear(year)
-  if (birthdayOrdinal > todayOrdinal) birthdayOrdinal = occurrenceForYear(year - 1)
-  return Math.round((todayOrdinal - birthdayOrdinal) / 86400000)
-}
-
-export async function listRecentBirthdayCelebrants(date = new Date()) {
+export async function listTodayBirthdayCelebrants(date = new Date()) {
   const today = getLagosDate(date)
   const queryProfiles = (includeBirthdayPhoto) => supabaseRestRequest('user_profiles', {
     query: {
@@ -93,16 +69,17 @@ export async function listRecentBirthdayCelebrants(date = new Date()) {
       response = await queryProfiles(includeBirthdayPhoto)
     }
   }
-  const rows = await readRows(response, 'Recent birthdays could not be loaded.')
+  const rows = await readRows(response, 'Today’s birthdays could not be loaded.')
+  const february29MovesToMarch1 = today.slice(5) === '03-01'
+    && new Date(`${today.slice(0, 4)}-02-29T00:00:00.000Z`).getUTCDate() !== 29
   return rows
-    .map((row) => ({ row, daysSinceBirthday: getDaysSinceBirthday(row.birth_date, today) }))
-    .filter(({ daysSinceBirthday }) => daysSinceBirthday !== null && daysSinceBirthday <= 6)
-    .map(({ row, daysSinceBirthday }) => ({
+    .filter((row) => row.birth_date?.slice(5) === today.slice(5)
+      || (february29MovesToMarch1 && row.birth_date?.slice(5) === '02-29'))
+    .map((row) => ({
       id: row.id,
       displayName: row.display_name,
       photoUrl: (includeBirthdayPhoto ? row.birthday_photo_url : null) || row.avatar_url || '',
       dayMonth: row.birth_date.slice(5),
-      daysSinceBirthday,
     }))
 }
 
