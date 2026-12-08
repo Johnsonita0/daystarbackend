@@ -30,6 +30,7 @@ test('branded email includes a safe celebrant photo', async () => {
     assert.match(request.html, /align="center"[^>]*>.*RCCG DAYSTAR PARISH/s)
     assert.match(request.html, /Facebook/)
     assert.match(request.html, /Instagram/)
+    assert.equal((request.html.match(/<svg\b/g) || []).length, 6)
     assert.doesNotMatch(request.html, /href=""/)
     assert.match(request.html, /Visit RCCG Daystar Parish/)
     assert.match(request.html, /src="https:\/\/images\.example\.com\/ada\.jpg"/)
