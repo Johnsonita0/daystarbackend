@@ -168,11 +168,19 @@ password before accessing the workspace. Keep `SUPABASE_SERVICE_ROLE_KEY`
 private on the backend.
 
 Configure `RESEND_API_KEY` and a verified `RESEND_FROM_EMAIL` in the backend
-environment to send branded account welcome, password-change, and visit-planner
-reply emails. Set `PUBLIC_APP_URL` to the deployed frontend origin if it differs
-from the default. Temporary passwords are never included in email; admins share
-them privately through the member credentials workflow. Email delivery status
-is shown in the admin UI when sending is unavailable.
+environment to send branded account welcome, password-change, visit-planner
+reply, and birthday emails. All of these application-generated messages use the
+shared Resend sender. Set `PUBLIC_APP_URL` to the deployed frontend origin if it
+differs from the default. Temporary passwords are never included in email;
+admins share them privately through the member credentials workflow. Email
+delivery status is shown in the admin UI when sending is unavailable.
+
+To send Supabase Auth messages (including passwordless sign-in codes) through
+Resend too, configure a custom SMTP provider in the Supabase project's
+Authentication settings: use `smtp.resend.com` as the host, `resend` as the
+username, the Resend API key as the SMTP password, and a sender address on the
+verified domain. Keep the API key only in Vercel's backend environment and
+Supabase's SMTP secret field; do not commit it or put it in frontend settings.
 
 Passwordless sign-in uses Supabase Auth OTP. Configure the Supabase email
 template to display `{{ .Token }}` and configure an SMS provider if phone-code
