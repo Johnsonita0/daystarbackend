@@ -1,6 +1,6 @@
 import { HttpError } from '../utils/http.js'
 import { getBirthdayEmailDate } from './birthday-email.js'
-import { getTermiiSmsStatus, sendTermiiSms } from './termii-sms.js'
+import { getBulkSmsNigeriaStatus, sendBulkSmsNigeria } from './bulk-sms-nigeria.js'
 import { supabaseRestRequest } from './supabase.js'
 
 const defaultTemplate = 'Happy birthday {{name}}! Daystar Parish celebrates you today. May your year ahead be filled with joy and blessings.'
@@ -33,12 +33,12 @@ async function readRows(response, message) {
 }
 
 function mapSettings(row) {
-  const termii = getTermiiSmsStatus()
+  const smsProvider = getBulkSmsNigeriaStatus()
   return {
     enabled: row?.enabled === true,
     messageTemplate: row?.message_template || defaultTemplate,
-    smsConfigured: termii.configured,
-    missingConfig: termii.missing,
+    smsConfigured: smsProvider.configured,
+    missingConfig: smsProvider.missing,
   }
 }
 
@@ -65,9 +65,9 @@ export async function saveBirthdaySmsSettings(body, adminId) {
   ) {
     throw new HttpError(400, 'The SMS message must be 10 to 480 characters and include {{name}}.')
   }
-  const termii = getTermiiSmsStatus()
-  if (body.enabled && !termii.configured) {
-    throw new HttpError(503, `Automatic SMS cannot be enabled until ${termii.missing.join(', ')} is configured in the backend environment.`)
+  const smsProvider = getBulkSmsNigeriaStatus()
+  if (body.enabled && !smsProvider.configured) {
+    throw new HttpError(503, `Automatic SMS cannot be enabled until ${smsProvider.missing.join(', ')} is configured in the backend environment.`)
   }
   const response = await supabaseRestRequest('birthday_sms_settings', {
     method: 'POST',
@@ -171,7 +171,7 @@ async function deliverBirthdaySms(profile, template, year) {
   if (!claimed) throw new HttpError(409, 'A birthday SMS has already been sent or is being sent to this account this year.')
   let providerAccepted = false
   try {
-    const result = await sendTermiiSms(profile.phone, renderBirthdayMessage(template, profile.display_name))
+    const result = await sendBulkSmsNigeria(profile.phone, renderBirthdayMessage(template, profile.display_name))
     providerAccepted = true
     await updateBirthdaySmsLog(profile.id, year, {
       status: 'sent',
@@ -196,7 +196,7 @@ async function deliverBirthdaySms(profile, template, year) {
 }
 
 export async function sendAdminBirthdaySms(profileId) {
-  const config = getTermiiSmsStatus()
+  const config = getBulkSmsNigeriaStatus()
   if (!config.configured) {
     throw new HttpError(503, `SMS sending is unavailable. Configure ${config.missing.join(', ')} in the backend environment.`)
   }
@@ -240,9 +240,9 @@ export async function sendTodayBirthdaySms(date = new Date()) {
   const settings = await getSettingsRow()
   if (!settings?.enabled) return { enabled: false, sent: 0, failed: 0, skipped: 0 }
 
-  const termii = getTermiiSmsStatus()
-  if (!termii.configured) {
-    throw new HttpError(503, `Automatic birthday SMS is enabled but ${termii.missing.join(', ')} is not configured.`)
+  const smsProvider = getBulkSmsNigeriaStatus()
+  if (!smsProvider.configured) {
+    throw new HttpError(503, `Automatic birthday SMS is enabled but ${smsProvider.missing.join(', ')} is not configured.`)
   }
 
   const today = getBirthdayEmailDate(date)

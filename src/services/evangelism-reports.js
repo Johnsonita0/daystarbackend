@@ -1,6 +1,6 @@
 import { HttpError } from '../utils/http.js'
 import { getBirthdayEmailDate } from './birthday-email.js'
-import { sendTermiiSms } from './termii-sms.js'
+import { sendBulkSmsNigeria } from './bulk-sms-nigeria.js'
 import {
   validateEvangelismReport,
   validateEvangelismReportReview,
@@ -196,6 +196,6 @@ export async function sendWorkerReportSms(profileId, body) {
   }
   if (!profile.phone) throw new HttpError(409, 'This worker has no mobile number on file.')
   if (profile.sms_opt_in !== true) throw new HttpError(409, 'This worker has not opted in to parish SMS messages.')
-  const result = await sendTermiiSms(profile.phone, message)
+  const result = await sendBulkSmsNigeria(profile.phone, message)
   return { status: result.status }
 }

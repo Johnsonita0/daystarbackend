@@ -138,7 +138,7 @@ deploying password setup links. Welcome emails contain a single-use link that
 expires after three days; only its SHA-256 hash is stored. The privately shared
 temporary password continues to work until the member sets a new password.
 
-To enable Termii birthday SMS and weekly Evangelism reports, apply
+To enable BulkSMS Nigeria birthday SMS and weekly Evangelism reports, apply
 `supabase/birthday_sms.sql` after `supabase/birthdays.sql` and
 `supabase/department_operations.sql` after `supabase/admin_management.sql`.
 The department operations migration adds the editable department menus and
@@ -148,14 +148,16 @@ Head of Department roster controls, also apply
 Administrators appoint Heads in department management; Heads can review
 requests for their department and manage its active worker roster.
 
-Configure `TERMII_API_KEY`, `TERMII_BASE_URL` (the account-specific HTTPS base
-URL), and `TERMII_SENDER_ID` in the backend environment. Keep the API key
-server-side and never add it to frontend configuration. Members and workers
-must opt in from My Profile before they can receive parish SMS. Admins can
-edit the automatic birthday message and enable daily messages to active,
-opted-in accounts. The SMS cron runs daily at 09:00 WAT (08:00 UTC), using the
-existing `CRON_SECRET`. Automatic sending remains unavailable until Termii is
-configured.
+Configure `BULKSMSNIGERIA_API_TOKEN` and an approved
+`BULKSMSNIGERIA_SENDER_ID` (3 to 11 characters) in the backend environment.
+Keep the API token server-side and never add it to frontend configuration.
+Set `BULKSMSNIGERIA_SANDBOX=true` to simulate sends without delivering SMS or
+charging the wallet; leave it false for production. Members and workers must
+opt in from My Profile before they can receive parish SMS. Admins can edit the
+automatic birthday message and enable daily messages to active, opted-in
+accounts. SMS is sent through the corporate route. The SMS cron runs daily at
+09:00 WAT (08:00 UTC), using the existing `CRON_SECRET`. Automatic sending
+remains unavailable until BulkSMS Nigeria is configured.
 
 All active workers submit one Evangelism report per Monday-start week,
 including a no-activity report. Administrators can review reports, follow up
