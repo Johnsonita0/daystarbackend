@@ -21,8 +21,8 @@ import {
   supabaseRestRequest,
   supabaseStorageRequest,
 } from './supabase.js'
-import { getParishBrand } from '../config/parish-brand.js'
 import { sendChurchEmail } from './transactional-email.js'
+import { createPasswordSetupLink } from './password-setup.js'
 
 const profileFields = 'id,display_name,phone,email,worker_id,avatar_url,birth_date,role,status,must_change_password,created_at,updated_at'
 const publicContentTypes = new Set(['sermon', 'sunday_school', 'devotional', 'announcement'])
@@ -76,8 +76,11 @@ function createTemporaryPassword() {
 
 async function sendAccountWelcomeEmail(member) {
   if (!member.email) return { sent: false, reason: 'email_not_available' }
+  if (!process.env.RESEND_API_KEY || !process.env.RESEND_FROM_EMAIL) {
+    return { sent: false, reason: 'email_not_configured' }
+  }
   try {
-    const appUrl = getParishBrand().siteUrl
+    const setupUrl = await createPasswordSetupLink(member.id)
     return await sendChurchEmail({
       to: member.email,
       subject: 'Your Daystar Connect account is ready',
@@ -85,11 +88,12 @@ async function sendAccountWelcomeEmail(member) {
       title: 'Welcome to Daystar Connect',
       paragraphs: [
         `Hello ${member.displayName},`,
-        'Your Daystar Connect account is ready. Your administrator will share your temporary password privately; it is not included in this email.',
-        `Sign in with ${member.workerId ? `your worker ID (${member.workerId})` : 'your email address'} or the phone number on your account.`,
+        'Your Daystar Connect account is ready. Use the secure button below to choose your personal password.',
+        `This one-time setup link expires in 3 days. Sign in with ${member.workerId ? `your worker ID (${member.workerId})` : 'your email address'} or the phone number on your account.`,
+        'Your temporary password remains available until you choose a new password. Your administrator will share it privately; it is not included in this email.',
       ],
-      buttonUrl: `${appUrl}/app/signin`,
-      buttonLabel: 'Open Daystar Connect',
+      buttonUrl: setupUrl,
+      buttonLabel: 'Set your password',
     })
   } catch (error) {
     console.error('New-account email notification failed:', error)

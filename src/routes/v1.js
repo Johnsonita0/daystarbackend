@@ -82,6 +82,7 @@ import {
   signOut,
   verifySignInCode,
 } from '../services/auth.js'
+import { completePasswordSetup } from '../services/password-setup.js'
 import { getLockPinStatus, saveLockPin, verifyLockPin } from '../services/lock-screen.js'
 import { listAdvertisements } from '../services/businesses.js'
 import {
@@ -173,6 +174,13 @@ export async function handleV1Route(request, response, requestUrl) {
     const token = request.headers.authorization.match(/^Bearer\s+(.+)$/i)[1]
     sendJson(response, 200, {
       data: await changeOwnPassword(token, { id: user.id, password: body.newPassword }),
+    })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/auth/password-setup' && request.method === 'POST') {
+    sendJson(response, 200, {
+      data: await completePasswordSetup(await readJsonBody(request)),
     })
     return
   }

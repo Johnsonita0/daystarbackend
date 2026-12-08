@@ -144,6 +144,23 @@ test('Vercel auth route returns an API validation response for login', async () 
   })
 })
 
+test('password setup route is public and rejects malformed one-time links', async () => {
+  const response = createResponse()
+  const request = {
+    method: 'POST',
+    url: '/api/v1/auth/password-setup',
+    headers: {},
+    async *[Symbol.asyncIterator]() {
+      yield Buffer.from(JSON.stringify({ token: 'bad-token', newPassword: 'a sufficiently long password' }))
+    },
+  }
+
+  await apiHandler(request, response)
+
+  assert.equal(response.statusCode, 400)
+  assert.match(JSON.parse(response.body).error, /invalid, expired, or has already been used/)
+})
+
 test('Vercel profile and department routes require an authenticated member', async () => {
   const originalVercelValue = process.env.VERCEL
   process.env.VERCEL = '1'

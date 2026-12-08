@@ -133,6 +133,11 @@ private PIN hash table. PINs are salted and hashed by the backend; only the
 service role can read or update PIN records. The migration must be applied
 before users complete first-login password setup.
 
+Run `supabase/password_setup_links.sql` in the Supabase SQL Editor before
+deploying password setup links. Welcome emails contain a single-use link that
+expires after three days; only its SHA-256 hash is stored. The privately shared
+temporary password continues to work until the member sets a new password.
+
 To enable Termii birthday SMS and weekly Evangelism reports, apply
 `supabase/birthday_sms.sql` after `supabase/birthdays.sql` and
 `supabase/department_operations.sql` after `supabase/admin_management.sql`.

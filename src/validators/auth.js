@@ -61,3 +61,15 @@ export function validatePasswordChange(body) {
   }
   return { currentPassword, newPassword }
 }
+
+export function validatePasswordSetup(body) {
+  const token = typeof body.token === 'string' ? body.token : ''
+  const newPassword = typeof body.newPassword === 'string' ? body.newPassword : ''
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) {
+    throw new HttpError(400, 'This password setup link is invalid, expired, or has already been used.')
+  }
+  if (newPassword.length < 12 || newPassword.length > 256) {
+    throw new HttpError(400, 'Choose a new password with at least 12 characters.')
+  }
+  return { token, newPassword }
+}
