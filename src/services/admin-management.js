@@ -21,6 +21,7 @@ import {
   supabaseRestRequest,
   supabaseStorageRequest,
 } from './supabase.js'
+import { getParishBrand } from '../config/parish-brand.js'
 import { sendChurchEmail } from './transactional-email.js'
 
 const profileFields = 'id,display_name,phone,email,worker_id,avatar_url,birth_date,role,status,must_change_password,created_at,updated_at'
@@ -76,7 +77,7 @@ function createTemporaryPassword() {
 async function sendAccountWelcomeEmail(member) {
   if (!member.email) return { sent: false, reason: 'email_not_available' }
   try {
-    const appUrl = (process.env.PUBLIC_APP_URL || 'https://daystar-hazel.vercel.app').replace(/\/$/, '')
+    const appUrl = getParishBrand().siteUrl
     return await sendChurchEmail({
       to: member.email,
       subject: 'Your Daystar Connect account is ready',
