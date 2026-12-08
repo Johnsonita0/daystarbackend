@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { sendChurchEmail } from '../src/services/transactional-email.js'
+import { sendBirthdayWishEmail, sendChurchEmail } from '../src/services/transactional-email.js'
 
 test('branded email includes a safe celebrant photo', async () => {
   const originalFetch = global.fetch
@@ -75,5 +75,42 @@ test('branded email omits a non-HTTPS image URL', async () => {
     else process.env.RESEND_API_KEY = originalApiKey
     if (originalFrom === undefined) delete process.env.RESEND_FROM_EMAIL
     else process.env.RESEND_FROM_EMAIL = originalFrom
+  }
+})
+
+test('birthday email includes the member name and randomly selects one of five wishes', async () => {
+  const originalFetch = global.fetch
+  const originalApiKey = process.env.RESEND_API_KEY
+  const originalFrom = process.env.RESEND_FROM_EMAIL
+  const originalAppUrl = process.env.PUBLIC_APP_URL
+  const originalRandom = Math.random
+  let request
+  process.env.RESEND_API_KEY = 'test-key'
+  process.env.RESEND_FROM_EMAIL = 'Daystar <hello@example.com>'
+  process.env.PUBLIC_APP_URL = 'https://www.rccgdaystar.com.ng'
+  global.fetch = async (_url, options) => {
+    request = JSON.parse(options.body)
+    return { ok: true }
+  }
+
+  try {
+    const wishes = new Set()
+    for (const randomValue of [0, 0.2, 0.4, 0.6, 0.8]) {
+      Math.random = () => randomValue
+      await sendBirthdayWishEmail({ email: 'member@example.com', displayName: 'Imeobong' })
+      assert.equal(request.subject, 'Happy Birthday, Imeobong!')
+      assert.match(request.html, /Happy Birthday, Imeobong!/)
+      wishes.add(request.text.split('\n\n')[1])
+    }
+    assert.equal(wishes.size, 5)
+  } finally {
+    global.fetch = originalFetch
+    Math.random = originalRandom
+    if (originalApiKey === undefined) delete process.env.RESEND_API_KEY
+    else process.env.RESEND_API_KEY = originalApiKey
+    if (originalFrom === undefined) delete process.env.RESEND_FROM_EMAIL
+    else process.env.RESEND_FROM_EMAIL = originalFrom
+    if (originalAppUrl === undefined) delete process.env.PUBLIC_APP_URL
+    else process.env.PUBLIC_APP_URL = originalAppUrl
   }
 })

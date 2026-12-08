@@ -1,6 +1,14 @@
 import { HttpError } from '../utils/http.js'
 import { getParishBrand } from '../config/parish-brand.js'
 
+const birthdayWishes = [
+  "May your birthday be filled with laughter, surrounded by love, and crowned with God's abundant goodness.",
+  'May this new year open doors of purpose, deepen your joy, and bring peace to every part of your life.',
+  'You are a gift to the Daystar family; may today remind you how deeply you are loved and appreciated.',
+  "May God's grace light your path, strengthen your heart, and make the year ahead your most joyful yet.",
+  'Wishing you a day as wonderful as you are and a year overflowing with faith, hope, and beautiful new memories.',
+]
+
 function escapeHtml(value) {
   return String(value)
     .replaceAll('&', '&amp;')
@@ -44,13 +52,13 @@ function emailMarkup({ preheader, title, paragraphs, buttonUrl, buttonLabel, ima
     ? `<p style="margin:24px 0"><a href="${escapeHtml(buttonUrl)}" style="display:inline-block;padding:12px 20px;border-radius:6px;color:#fff;background:#23784a;font-weight:700;text-decoration:none">${escapeHtml(buttonLabel)}</a></p>`
     : ''
   const socialMarkup = brand.socialLinks.length
-    ? `<tr><td style="padding:18px 12px 22px;background:#f7f9f6;text-align:center"><div style="margin-bottom:12px;color:#748176;font-size:9px;font-weight:700;letter-spacing:1.5px">CONNECT WITH US</div><div>${brand.socialLinks.map(({ platform, label, url, color }) => {
-      const style = `display:inline-block;margin:0 4px 7px;padding:6px 9px;border:1px solid ${escapeHtml(color)};border-radius:18px;color:#425466;font-size:10px;font-weight:700;line-height:16px;text-decoration:none;white-space:nowrap`
-      const content = `<span style="display:inline-block;width:20px;height:20px;margin-right:5px;border-radius:50%;background:#fff;text-align:center;vertical-align:middle">${socialIconMarkup(platform)}</span>${escapeHtml(label)}`
+    ? `<tr><td style="padding:18px 12px 22px;background:#f7f9f6;text-align:center">${brand.socialLinks.map(({ platform, label, url, color }) => {
+      const style = `display:inline-block;width:38px;height:38px;margin:0 5px 7px;border:1px solid ${escapeHtml(color)};border-radius:50%;background:#fff;line-height:38px;text-align:center;text-decoration:none`
+      const content = socialIconMarkup(platform)
       return url
-        ? `<a href="${escapeHtml(url)}" style="${style}">${content}</a>`
+        ? `<a href="${escapeHtml(url)}" aria-label="${escapeHtml(label)}" style="${style}">${content}</a>`
         : `<span aria-label="${escapeHtml(label)} social link coming soon" style="${style}">${content}</span>`
-    }).join('')}</div></td></tr>`
+    }).join('')}</td></tr>`
     : ''
   const logoMarkup = `<a href="${escapeHtml(brand.siteUrl)}" style="display:inline-block;text-decoration:none"><img src="${escapeHtml(brand.logoUrl)}" alt="${escapeHtml(brand.name)}" width="56" height="56" style="display:block;width:56px;height:56px;border:0;border-radius:50%;background:#fff;object-fit:contain"></a>`
 
@@ -94,14 +102,15 @@ export async function sendChurchEmail({ to, subject, preheader, title, paragraph
 
 export async function sendBirthdayWishEmail(member) {
   const displayName = member.displayName || 'Daystar member'
+  const birthdayWish = birthdayWishes[Math.floor(Math.random() * birthdayWishes.length)]
   return sendChurchEmail({
     to: member.email,
     subject: `Happy Birthday, ${displayName}!`,
     preheader: `The Daystar family is celebrating you today, ${displayName}.`,
     title: `Happy Birthday, ${displayName}!`,
     paragraphs: [
-      `Today, the Daystar family celebrates you and thanks God for your life.`,
-      'May your new year be filled with joy, peace, good health, and abundant blessings. We wish you a wonderful birthday!',
+      birthdayWish,
+      'May God continue to bless and keep you in the year ahead.',
     ],
     imageUrl: member.avatarUrl,
   })
