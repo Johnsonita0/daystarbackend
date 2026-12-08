@@ -14,11 +14,12 @@ async function readJson(file) {
   return JSON.parse(await readFile(file, 'utf8'))
 }
 
-async function saveSubmissions(submissions) {
-  const temporaryPath = `${submissionsPath}.${process.pid}.tmp`
+export async function saveLocalBusinessSubmission(submission, filePath = submissionsPath) {
+  const temporaryPath = `${filePath}.${process.pid}.tmp`
   const write = submissionWrite.then(async () => {
-    await writeFile(temporaryPath, `${JSON.stringify(submissions, null, 2)}\n`, 'utf8')
-    await rename(temporaryPath, submissionsPath)
+    const submissions = await readJson(filePath)
+    await writeFile(temporaryPath, `${JSON.stringify([submission, ...submissions], null, 2)}\n`, 'utf8')
+    await rename(temporaryPath, filePath)
   })
   submissionWrite = write.catch(() => {})
   await write
@@ -159,7 +160,6 @@ export async function submitBusinessListing(body, memberId) {
     throw new HttpError(503, 'Business listing storage is not configured. Contact the parish administrator.')
   }
 
-  const submissions = await readJson(new URL('../../data/business-submissions.json', import.meta.url))
-  await saveSubmissions([submission, ...submissions])
+  await saveLocalBusinessSubmission(submission)
   return submission
 }

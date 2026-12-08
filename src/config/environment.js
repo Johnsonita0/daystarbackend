@@ -6,7 +6,11 @@ const defaultOrigins = [
   'http://localhost:4173',
   'http://127.0.0.1:4173',
 ]
-const deployedFrontendOrigins = ['https://daystar-hazel.vercel.app']
+const deployedFrontendOrigins = [
+  'https://daystar-hazel.vercel.app',
+  'https://rccgdaystar.com.ng',
+  'https://www.rccgdaystar.com.ng',
+]
 const configuredOrigins = (process.env.CORS_ORIGINS ?? '')
   .split(',')
   .map((origin) => origin.trim())

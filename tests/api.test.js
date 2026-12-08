@@ -26,6 +26,7 @@ test('Vercel API route serves the health endpoint', async () => {
   )
 
   assert.equal(response.statusCode, 200)
+  assert.equal(response.headers['cache-control'], 'no-store')
   assert.deepEqual(JSON.parse(response.body), {
     status: 'ok',
     service: 'daystar-connect-api',
@@ -50,6 +51,7 @@ test('realtime configuration exposes only the public Supabase key', async () => 
     )
 
     assert.equal(response.statusCode, 200)
+    assert.match(response.headers['cache-control'], /s-maxage=3600/)
     assert.deepEqual(JSON.parse(response.body), {
       data: { url: 'https://example.supabase.co', anonKey: 'public-anon-key' },
     })
@@ -482,25 +484,28 @@ test('Vercel API route allows authenticated frontend preflight requests', async 
   assert.match(response.headers['access-control-allow-headers'], /Authorization/)
 })
 
-test('Vercel API allows the deployed frontend origin', async () => {
-  const response = createResponse()
-  await apiHandler(
-    {
-      method: 'OPTIONS',
-      url: '/api/v1/auth/login',
-      headers: {
-        origin: 'https://daystar-hazel.vercel.app',
-        'access-control-request-headers': 'content-type',
-      },
-    },
-    response,
-  )
-
-  assert.equal(response.statusCode, 204)
-  assert.equal(
-    response.headers['access-control-allow-origin'],
+test('Vercel API allows the deployed frontend origins', async () => {
+  for (const origin of [
     'https://daystar-hazel.vercel.app',
-  )
+    'https://rccgdaystar.com.ng',
+    'https://www.rccgdaystar.com.ng',
+  ]) {
+    const response = createResponse()
+    await apiHandler(
+      {
+        method: 'OPTIONS',
+        url: '/api/v1/auth/login',
+        headers: {
+          origin,
+          'access-control-request-headers': 'content-type',
+        },
+      },
+      response,
+    )
+
+    assert.equal(response.statusCode, 204, origin)
+    assert.equal(response.headers['access-control-allow-origin'], origin)
+  }
 })
 
 test('Vercel API allows the frontend dev server on port 5174', async () => {

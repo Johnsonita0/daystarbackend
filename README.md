@@ -48,7 +48,7 @@ Without Supabase configuration, local business submissions are stored in
 - Worker weekly Evangelism reports, admin review, contact actions, and CSV/PDF exports
 - Admin birthday SMS settings and manual messages; member SMS opt-in preferences
 - Signed-in birthday discussions at `/api/v1/birthdays/:celebrantId/community`, with comments, replies, reactions, and recent comments
-- Signed-in private department and interest-group chat rooms at `/api/v1/community/rooms`; administrators assign Men, Women, and Youth group membership
+- Signed-in private department and interest-group chat rooms at `/api/v1/community/rooms`; administrators assign Men, Women, and Youth group membership and page through group rosters
 - Administrator and department-head chat moderation, with department-room access following department membership
 - Admin-only parish advert management at `/api/v1/admin/ads`
 - Admin-only content publishing at `/api/v1/admin/content`
@@ -107,7 +107,10 @@ To enable celebrant-specific birthday discussions, run
 `supabase/birthday_community.sql` in the Supabase SQL Editor after
 `supabase/main.sql`. Discussion data is accessed through the authenticated
 backend using the service role; direct anonymous and authenticated table access
-is disabled by row-level security and grants.
+is disabled by row-level security and grants. Then run
+`supabase/birthday_reaction_summary.sql`; it aggregates reaction counts in
+Postgres so each community read returns a bounded summary instead of thousands
+of individual reaction rows.
 
 To enable private birthday reminders, run `supabase/birthdays.sql` after
 `supabase/main.sql`. Members and workers can manage their own birthday in

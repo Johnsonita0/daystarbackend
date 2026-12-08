@@ -86,22 +86,11 @@ export async function listCommunityRooms(actor) {
   })
   const rooms = await readRows(roomsResponse, 'Community rooms could not be loaded.')
   if (actor.role === 'admin') {
-    const membersResponse = await supabaseRestRequest('community_room_memberships', {
-      query: {
-        select: 'room_id,profile:user_profiles!community_room_memberships_profile_id_fkey(id,display_name,email,role)',
-        order: 'created_at.asc',
-      },
-    })
-    const memberships = await readRows(membersResponse, 'Community room members could not be loaded.')
     return rooms.map((room) => ({
       id: room.id,
       name: room.name,
       kind: room.kind,
       departmentId: room.department_id,
-      members: memberships
-        .filter((membership) => membership.room_id === room.id)
-        .map((membership) => membership.profile)
-        .filter(Boolean),
     }))
   }
 
@@ -138,6 +127,44 @@ export async function listCommunityRooms(actor) {
       departmentId: room.department_id,
       ...(room.kind === 'department' ? { position: departmentPositions.get(room.department_id) } : {}),
     }))
+}
+
+export async function listCommunityRoomMembers(roomId, { limit = '50', offset = '0' } = {}) {
+  const validRoomId = validateUuid(roomId, 'Community room ID')
+  const parsedLimit = Number(limit)
+  const parsedOffset = Number(offset)
+  if (!Number.isSafeInteger(parsedLimit) || parsedLimit < 1 || parsedLimit > 100) {
+    throw new HttpError(400, 'Member page size must be between 1 and 100.')
+  }
+  if (!Number.isSafeInteger(parsedOffset) || parsedOffset < 0 || parsedOffset > 1_000_000) {
+    throw new HttpError(400, 'Member page offset is invalid.')
+  }
+
+  const room = await getRoom(validRoomId)
+  if (room.kind === 'department') {
+    throw new HttpError(409, 'Department room access follows department membership.')
+  }
+  const response = await supabaseRestRequest('community_room_memberships', {
+    query: {
+      select: 'profile:user_profiles!community_room_memberships_profile_id_fkey(id,display_name,email,role)',
+      room_id: `eq.${room.id}`,
+      order: 'profile_id.asc',
+      limit: String(parsedLimit),
+      offset: String(parsedOffset),
+    },
+    prefer: 'count=exact',
+  })
+  const rows = await readRows(response, 'Community room members could not be loaded.')
+  const contentRange = response.headers.get('content-range') || ''
+  const total = Number(contentRange.split('/').pop())
+  if (!Number.isSafeInteger(total) || total < 0) {
+    console.error('Community member response had an invalid content range.')
+    throw new HttpError(502, 'Community room members could not be loaded.')
+  }
+  return {
+    members: rows.map((row) => row.profile).filter(Boolean),
+    total,
+  }
 }
 
 export async function listCommunityMessages(roomId, actor) {

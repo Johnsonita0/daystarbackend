@@ -41,35 +41,31 @@ function normalizeProfile(profile) {
   }
 }
 
-function summarizeReactions(reactions, profileId) {
-  const counts = Object.fromEntries(birthdayReactionTypes.map((reaction) => [reaction, 0]))
-  let myReaction = null
-  for (const reaction of reactions) {
-    if (Object.hasOwn(counts, reaction.reaction)) counts[reaction.reaction] += 1
-    if (reaction.profile_id === profileId) myReaction = reaction.reaction
-  }
+function normalizeReactionSummary(summary) {
+  const counts = Object.fromEntries(birthdayReactionTypes.map((reaction) => [
+    reaction,
+    Number(summary?.counts?.[reaction]) || 0,
+  ]))
+  const total = Number(summary?.total)
   return {
     counts,
-    total: reactions.length,
-    myReaction,
+    total: Number.isSafeInteger(total) && total >= 0
+      ? total
+      : Object.values(counts).reduce((sum, count) => sum + count, 0),
+    myReaction: birthdayReactionTypes.includes(summary?.myReaction)
+      ? summary.myReaction
+      : null,
   }
 }
 
-function buildCommentTree(rows, reactions, profileId) {
-  const reactionsByComment = new Map()
-  for (const reaction of reactions) {
-    const commentReactions = reactionsByComment.get(reaction.comment_id) || []
-    commentReactions.push(reaction)
-    reactionsByComment.set(reaction.comment_id, commentReactions)
-  }
-
+function buildCommentTree(rows, reactionSummaries) {
   const comments = rows.map((row) => ({
     id: row.id,
     parentCommentId: row.parent_comment_id,
     content: row.body,
     createdAt: row.created_at,
     author: normalizeProfile(row.author),
-    reactions: summarizeReactions(reactionsByComment.get(row.id) || [], profileId),
+    reactions: normalizeReactionSummary(reactionSummaries[row.id]),
     replies: [],
   }))
   const commentsById = new Map(comments.map((comment) => [comment.id, comment]))
@@ -104,53 +100,52 @@ async function getActiveCelebrant(celebrantId) {
   }
 }
 
-async function getCommentReactions(celebrantId, commentIds) {
-  if (!commentIds.length) return []
-  const response = await supabaseRestRequest('birthday_comment_reactions', {
-    query: {
-      select: 'comment_id,profile_id,reaction',
-      ...(celebrantId
-        ? { celebrant_profile_id: `eq.${celebrantId}` }
-        : { comment_id: `in.(${commentIds.join(',')})` }),
-      limit: '5000',
+async function getReactionSummaries(celebrantId, commentIds, profileId) {
+  const response = await supabaseRestRequest('rpc/birthday_reaction_summary', {
+    method: 'POST',
+    body: {
+      p_celebrant_profile_id: celebrantId,
+      p_comment_ids: commentIds,
+      p_profile_id: profileId,
     },
   })
-  return readRows(response, 'Birthday comment reactions could not be loaded.')
+  if (!response.ok) {
+    console.error('Birthday reaction summary request failed with status:', response.status)
+    throw new HttpError(502, 'Birthday reactions could not be loaded.')
+  }
+  try {
+    const summary = await response.json()
+    if (!summary || typeof summary !== 'object' || Array.isArray(summary)) {
+      throw new Error('Invalid birthday reaction summary')
+    }
+    return summary
+  } catch {
+    throw new HttpError(502, 'Birthday reactions could not be loaded.')
+  }
 }
 
 export async function getBirthdayCommunity(celebrantId, profileId) {
   const celebrant = await getActiveCelebrant(celebrantId)
-  const [commentResponse, postReactionResponse] = await Promise.all([
-    supabaseRestRequest('birthday_comments', {
-      query: {
-        select: commentSelect,
-        celebrant_profile_id: `eq.${celebrantId}`,
-        order: 'created_at.desc',
-        limit: String(MAX_BIRTHDAY_COMMENTS),
-      },
-    }),
-    supabaseRestRequest('birthday_post_reactions', {
-      query: {
-        select: 'profile_id,reaction',
-        celebrant_profile_id: `eq.${celebrantId}`,
-        limit: '5000',
-      },
-    }),
-  ])
-  const [newestComments, postReactions] = await Promise.all([
-    readRows(commentResponse, 'Birthday comments could not be loaded.'),
-    readRows(postReactionResponse, 'Birthday reactions could not be loaded.'),
-  ])
+  const commentResponse = await supabaseRestRequest('birthday_comments', {
+    query: {
+      select: commentSelect,
+      celebrant_profile_id: `eq.${celebrantId}`,
+      order: 'created_at.desc',
+      limit: String(MAX_BIRTHDAY_COMMENTS),
+    },
+  })
+  const newestComments = await readRows(commentResponse, 'Birthday comments could not be loaded.')
   const comments = newestComments.reverse()
-  const commentReactions = await getCommentReactions(
+  const reactionSummary = await getReactionSummaries(
     celebrantId,
     comments.map((comment) => comment.id),
+    profileId,
   )
 
   return {
     celebrant,
-    postReactions: summarizeReactions(postReactions, profileId),
-    comments: buildCommentTree(comments, commentReactions, profileId),
+    postReactions: normalizeReactionSummary(reactionSummary.post),
+    comments: buildCommentTree(comments, reactionSummary.comments || {}),
     commentsTruncated: newestComments.length === MAX_BIRTHDAY_COMMENTS,
   }
 }
@@ -175,16 +170,11 @@ export async function listRecentBirthdayComments(profileId) {
     },
   })
   const rows = await readRows(response, 'Recent birthday comments could not be loaded.')
-  const reactions = await getCommentReactions(
+  const reactionSummary = await getReactionSummaries(
     null,
     rows.map((row) => row.id),
+    profileId,
   )
-  const reactionsByComment = new Map()
-  for (const reaction of reactions) {
-    const commentReactions = reactionsByComment.get(reaction.comment_id) || []
-    commentReactions.push(reaction)
-    reactionsByComment.set(reaction.comment_id, commentReactions)
-  }
 
   return rows.map((row) => ({
     id: row.id,
@@ -193,7 +183,7 @@ export async function listRecentBirthdayComments(profileId) {
     createdAt: row.created_at,
     author: normalizeProfile(row.author),
     celebrant: normalizeProfile(row.celebrant),
-    reactions: summarizeReactions(reactionsByComment.get(row.id) || [], profileId),
+    reactions: normalizeReactionSummary(reactionSummary.comments?.[row.id]),
   }))
 }
 

@@ -1,11 +1,11 @@
 import { listBusinesses, submitBusinessListing } from '../services/businesses.js'
-import { sendJson } from '../utils/http.js'
+import { sendJson, sendPublicJson } from '../utils/http.js'
 
 export async function getBusinesses(requestUrl, response) {
   const search = requestUrl.searchParams.get('search') ?? ''
   const category = requestUrl.searchParams.get('category') ?? ''
   const businesses = await listBusinesses({ search, category })
-  sendJson(response, 200, { data: businesses })
+  sendPublicJson(response, 200, { data: businesses }, 30)
 }
 
 export async function createBusinessSubmission(request, response, readJsonBody, memberId) {

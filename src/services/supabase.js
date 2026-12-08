@@ -1,4 +1,4 @@
-import { HttpError } from '../utils/http.js'
+import { fetchWithTimeout, HttpError } from '../utils/http.js'
 
 export function getSupabaseConfig({
   requireAnonKey = false,
@@ -39,7 +39,7 @@ export async function supabaseAuthenticatedRestRequest(resource, {
   }
 
   try {
-    return await fetch(endpoint, {
+    return await fetchWithTimeout(endpoint, {
       headers: {
         apikey: anonKey,
         authorization: `Bearer ${accessToken}`,
@@ -47,6 +47,7 @@ export async function supabaseAuthenticatedRestRequest(resource, {
       },
     })
   } catch (error) {
+    if (error instanceof HttpError) throw error
     console.error('Supabase authenticated data request failed:', error)
     throw new HttpError(502, 'The parish database is temporarily unavailable.')
   }
@@ -82,12 +83,13 @@ export async function supabaseRestRequest(resource, {
   if (range) headers.range = range
 
   try {
-    return await fetch(endpoint, {
+    return await fetchWithTimeout(endpoint, {
       method,
       headers,
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     })
   } catch (error) {
+    if (error instanceof HttpError) throw error
     console.error('Supabase data request failed:', error)
     throw new HttpError(502, 'The parish database is temporarily unavailable.')
   }
@@ -100,7 +102,7 @@ export async function supabaseAuthAdminRequest(path, {
   const { url, serviceRoleKey } = getSupabaseConfig()
 
   try {
-    return await fetch(`${url}/auth/v1/admin/${path}`, {
+    return await fetchWithTimeout(`${url}/auth/v1/admin/${path}`, {
       method,
       headers: {
         apikey: serviceRoleKey,
@@ -110,6 +112,7 @@ export async function supabaseAuthAdminRequest(path, {
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     })
   } catch (error) {
+    if (error instanceof HttpError) throw error
     console.error('Supabase Auth Admin request failed:', error)
     throw new HttpError(502, 'Account management is temporarily unavailable.')
   }
@@ -122,7 +125,7 @@ export async function supabaseStorageRequest(path, {
   const { url, serviceRoleKey } = getSupabaseConfig()
 
   try {
-    return await fetch(`${url}/storage/v1${path}`, {
+    return await fetchWithTimeout(`${url}/storage/v1${path}`, {
       method,
       headers: {
         apikey: serviceRoleKey,
@@ -132,6 +135,7 @@ export async function supabaseStorageRequest(path, {
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     })
   } catch (error) {
+    if (error instanceof HttpError) throw error
     console.error('Supabase Storage request failed:', error)
     throw new HttpError(502, 'Sermon media storage is temporarily unavailable.')
   }

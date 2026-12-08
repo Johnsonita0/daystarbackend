@@ -1,4 +1,4 @@
-import { HttpError } from '../utils/http.js'
+import { fetchWithTimeout, HttpError } from '../utils/http.js'
 import {
   validateLoginCredentials,
   validatePasswordChange,
@@ -21,7 +21,7 @@ async function requestAuth(path, { method = 'GET', body, accessToken, invalidMes
   const { url, anonKey } = authConfig()
   let response
   try {
-    response = await fetch(`${url}/auth/v1/${path}`, {
+    response = await fetchWithTimeout(`${url}/auth/v1/${path}`, {
       method,
       headers: {
         apikey: anonKey,
@@ -31,6 +31,7 @@ async function requestAuth(path, { method = 'GET', body, accessToken, invalidMes
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     })
   } catch (error) {
+    if (error instanceof HttpError) throw error
     console.error('Supabase authentication request failed:', error)
     throw new HttpError(502, 'Authentication is temporarily unavailable.')
   }
@@ -298,7 +299,7 @@ export async function changeOwnPassword(accessToken, user) {
 
   let profileResponse
   try {
-    profileResponse = await fetch(`${url}/rest/v1/user_profiles?id=eq.${encodeURIComponent(user.id)}`, {
+    profileResponse = await fetchWithTimeout(`${url}/rest/v1/user_profiles?id=eq.${encodeURIComponent(user.id)}`, {
       method: 'PATCH',
       headers: {
         apikey: serviceRoleKey,
@@ -315,6 +316,7 @@ export async function changeOwnPassword(accessToken, user) {
       }),
     })
   } catch (error) {
+    if (error instanceof HttpError) throw error
     console.error('Supabase password-change flag update failed:', error)
     throw new HttpError(502, 'Your password changed, but account setup could not be completed. Contact the parish administrator.')
   }

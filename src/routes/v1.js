@@ -37,6 +37,7 @@ import {
 } from '../services/department-operations.js'
 import {
   createCommunityMessage,
+  listCommunityRoomMembers,
   listCommunityMessages,
   listCommunityRooms,
   removeCommunityMessage,
@@ -116,7 +117,7 @@ import {
   saveServicePhoto,
 } from '../services/gallery.js'
 import { requireAuthenticatedUser, requireMember, requireRole } from '../middleware/authentication.js'
-import { HttpError, readJsonBody, sendJson } from '../utils/http.js'
+import { HttpError, readJsonBody, sendJson, sendPublicJson } from '../utils/http.js'
 import {
   listAdminOfferingAccounts,
   listOfferingAccounts,
@@ -130,7 +131,7 @@ import { getPublicRealtimeConfig } from '../services/supabase.js'
 
 export async function handleV1Route(request, response, requestUrl) {
   if (requestUrl.pathname === '/api/v1/realtime/config' && request.method === 'GET') {
-    sendJson(response, 200, { data: getPublicRealtimeConfig() })
+    sendPublicJson(response, 200, { data: getPublicRealtimeConfig() }, 3600)
     return
   }
 
@@ -234,6 +235,20 @@ export async function handleV1Route(request, response, requestUrl) {
     return
   }
 
+  const communityRoomMembers = requestUrl.pathname.match(
+    /^\/api\/v1\/admin\/community\/rooms\/([0-9a-f-]{36})\/members$/i,
+  )
+  if (communityRoomMembers && request.method === 'GET') {
+    await requireRole(request, 'admin')
+    sendJson(response, 200, {
+      data: await listCommunityRoomMembers(communityRoomMembers[1], {
+        limit: requestUrl.searchParams.get('limit') || '50',
+        offset: requestUrl.searchParams.get('offset') || '0',
+      }),
+    })
+    return
+  }
+
   const communityMessages = requestUrl.pathname.match(
     /^\/api\/v1\/community\/rooms\/([0-9a-f-]{36})\/messages(?:\/([0-9a-f-]{36}))?$/i,
   )
@@ -275,14 +290,14 @@ export async function handleV1Route(request, response, requestUrl) {
   }
 
   if (requestUrl.pathname === '/api/v1/advertisements' && request.method === 'GET') {
-    sendJson(response, 200, { data: await listAdvertisements() })
+    sendPublicJson(response, 200, { data: await listAdvertisements() }, 30)
     return
   }
 
   if (requestUrl.pathname === '/api/v1/content' && request.method === 'GET') {
-    sendJson(response, 200, {
+    sendPublicJson(response, 200, {
       data: await listPublishedContent(requestUrl.searchParams.get('type') || ''),
-    })
+    }, 60)
     return
   }
 
@@ -339,7 +354,7 @@ export async function handleV1Route(request, response, requestUrl) {
   }
 
   if (requestUrl.pathname === '/api/v1/bible/translations' && request.method === 'GET') {
-    sendJson(response, 200, { data: listBibleTranslations() })
+    sendPublicJson(response, 200, { data: listBibleTranslations() }, 86_400)
     return
   }
 
@@ -347,7 +362,7 @@ export async function handleV1Route(request, response, requestUrl) {
     /^\/api\/v1\/bible\/translations\/([a-z0-9-]+)\/books$/,
   )
   if (bibleBooks && request.method === 'GET') {
-    sendJson(response, 200, { data: await listBibleBooks(bibleBooks[1]) })
+    sendPublicJson(response, 200, { data: await listBibleBooks(bibleBooks[1]) }, 86_400)
     return
   }
 
@@ -355,9 +370,9 @@ export async function handleV1Route(request, response, requestUrl) {
     /^\/api\/v1\/bible\/translations\/([a-z0-9-]+)\/books\/([A-Z0-9]+)\/chapters$/,
   )
   if (bibleChapters && request.method === 'GET') {
-    sendJson(response, 200, {
+    sendPublicJson(response, 200, {
       data: await listBibleChapters(bibleChapters[1], bibleChapters[2]),
-    })
+    }, 86_400)
     return
   }
 
@@ -365,14 +380,14 @@ export async function handleV1Route(request, response, requestUrl) {
     /^\/api\/v1\/bible\/translations\/([a-z0-9-]+)\/books\/([A-Z0-9]+)\/chapters\/([A-Z0-9]+)$/,
   )
   if (bibleChapter && request.method === 'GET') {
-    sendJson(response, 200, {
+    sendPublicJson(response, 200, {
       data: await getBibleChapter(bibleChapter[1], bibleChapter[2], bibleChapter[3]),
-    })
+    }, 86_400)
     return
   }
 
   if (requestUrl.pathname === '/api/v1/landing-content' && request.method === 'GET') {
-    sendJson(response, 200, { data: await getLandingContent() })
+    sendPublicJson(response, 200, { data: await getLandingContent() }, 30)
     return
   }
 
@@ -678,17 +693,17 @@ export async function handleV1Route(request, response, requestUrl) {
   }
 
   if (requestUrl.pathname === '/api/v1/live-stream' && request.method === 'GET') {
-    sendJson(response, 200, { data: await getPublicLiveStream() })
+    sendPublicJson(response, 200, { data: await getPublicLiveStream() }, 10)
     return
   }
 
   if (requestUrl.pathname === '/api/v1/offering/status' && request.method === 'GET') {
-    sendJson(response, 200, { data: getOfferingSetupStatus() })
+    sendPublicJson(response, 200, { data: getOfferingSetupStatus() }, 60)
     return
   }
 
   if (requestUrl.pathname === '/api/v1/offering/accounts' && request.method === 'GET') {
-    sendJson(response, 200, { data: await listOfferingAccounts() })
+    sendPublicJson(response, 200, { data: await listOfferingAccounts() }, 60)
     return
   }
 

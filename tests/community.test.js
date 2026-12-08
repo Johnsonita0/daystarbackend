@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  listCommunityRoomMembers,
   listCommunityMessages,
+  listCommunityRooms,
   removeCommunityMessage,
 } from '../src/services/community.js'
 
@@ -21,7 +23,7 @@ async function withSupabaseResponses(responses, run) {
     requests.push({ url: String(input), options })
     const body = responses[requestIndex]
     requestIndex += 1
-    return Response.json(body)
+    return body instanceof Response ? body : Response.json(body)
   }
   try {
     await run({ requests, requestCount: () => requestIndex })
@@ -61,5 +63,45 @@ test('a department Head can remove a message from their own department room', as
     assert.deepEqual(result, { removed: true })
     assert.equal(requests[2].options.method, 'DELETE')
     assert.match(requests[2].url, /room_id=eq\./)
+  })
+})
+
+test('admin community rooms do not load all membership rows at once', async () => {
+  await withSupabaseResponses([
+    [{ id: roomId, name: 'Youth', kind: 'youth', department_id: null }],
+  ], async ({ requests, requestCount }) => {
+    const rooms = await listCommunityRooms({ id: actorId, role: 'admin' })
+    assert.deepEqual(rooms, [{
+      id: roomId,
+      name: 'Youth',
+      kind: 'youth',
+      departmentId: null,
+    }])
+    assert.equal(requestCount(), 1)
+    assert.doesNotMatch(requests[0].url, /community_room_memberships/)
+  })
+})
+
+test('community room member pages request a bounded range and return the total', async () => {
+  await withSupabaseResponses([
+    [{ id: roomId, name: 'Youth', kind: 'youth', department_id: null }],
+    Response.json(
+      [{ profile: { id: actorId, display_name: 'Member', email: 'member@example.test', role: 'member' } }],
+      { headers: { 'content-range': '100-149/15000' } },
+    ),
+  ], async ({ requests }) => {
+    const result = await listCommunityRoomMembers(roomId, { limit: '50', offset: '100' })
+    assert.deepEqual(result, {
+      members: [{
+        id: actorId,
+        display_name: 'Member',
+        email: 'member@example.test',
+        role: 'member',
+      }],
+      total: 15_000,
+    })
+    assert.match(requests[1].url, /limit=50/)
+    assert.match(requests[1].url, /offset=100/)
+    assert.equal(requests[1].options.headers.prefer, 'count=exact')
   })
 })

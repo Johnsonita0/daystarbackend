@@ -1,4 +1,4 @@
-import { HttpError } from '../utils/http.js'
+import { fetchWithTimeout, HttpError } from '../utils/http.js'
 
 const translations = {
   kjv: {
@@ -93,10 +93,11 @@ async function fetchTranslationPage(translationId, filename) {
 
   let response
   try {
-    response = await fetch(new URL(filename, translation.sourceUrl), {
+    response = await fetchWithTimeout(new URL(filename, translation.sourceUrl), {
       headers: { accept: 'text/html' },
     })
   } catch (error) {
+    if (error instanceof HttpError) throw error
     console.error('eBible content request failed:', error)
     throw new HttpError(502, 'The Bible source is temporarily unavailable.')
   }
