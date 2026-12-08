@@ -89,7 +89,7 @@ test('password setup token can be redeemed only once and completes first-login s
   })
 
   try {
-    const result = await completePasswordSetup({ token, newPassword: 'a sufficiently long password' })
+    const result = await completePasswordSetup({ token, newPassword: 'Aa1!bc' })
     assert.deepEqual(result, { completed: true })
     assert.equal(consumed, true)
     assert.equal(passwordUpdates, 1)
@@ -104,7 +104,7 @@ test('password setup token can be redeemed only once and completes first-login s
     const passwordRequest = requests.find(({ url, options }) => (
       url.pathname.endsWith(`/auth/v1/admin/users/${userId}`) && options.method === 'PUT'
     ))
-    assert.deepEqual(JSON.parse(passwordRequest.options.body), { password: 'a sufficiently long password' })
+    assert.deepEqual(JSON.parse(passwordRequest.options.body), { password: 'Aa1!bc' })
 
     const profileUpdate = requests.find(({ url, options }) => (
       url.pathname.endsWith('/user_profiles') && options.method === 'PATCH'
@@ -116,7 +116,7 @@ test('password setup token can be redeemed only once and completes first-login s
     })
 
     await assert.rejects(
-      completePasswordSetup({ token, newPassword: 'another sufficiently long password' }),
+      completePasswordSetup({ token, newPassword: 'Bb2@cd' }),
       (error) => error instanceof HttpError && error.statusCode === 400,
     )
     assert.equal(passwordUpdates, 1)
@@ -125,12 +125,13 @@ test('password setup token can be redeemed only once and completes first-login s
   }
 })
 
-test('password setup validates token format and password length', () => {
+test('password setup validates token format and the new-password policy', () => {
   const token = randomBytes(32).toString('base64url')
-  assert.deepEqual(validatePasswordSetup({ token, newPassword: 'a sufficiently long password' }), {
+  assert.deepEqual(validatePasswordSetup({ token, newPassword: 'Aa1!bc' }), {
     token,
-    newPassword: 'a sufficiently long password',
+    newPassword: 'Aa1!bc',
   })
-  assert.throws(() => validatePasswordSetup({ token: 'short', newPassword: 'a sufficiently long password' }), /link is invalid/)
-  assert.throws(() => validatePasswordSetup({ token, newPassword: 'short' }), /at least 12 characters/)
+  assert.throws(() => validatePasswordSetup({ token: 'short', newPassword: 'Aa1!bc' }), /link is invalid/)
+  assert.throws(() => validatePasswordSetup({ token, newPassword: 'short' }), /at least 6 characters/)
+  assert.throws(() => validatePasswordSetup({ token, newPassword: 'Aa12bc' }), /special character/)
 })

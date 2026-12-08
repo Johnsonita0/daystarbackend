@@ -86,19 +86,7 @@ async function verifyCurrentPin(profileId, value, record) {
   if (!matchesPin(pin, record)) await rejectIncorrectPin(profileId, record)
 }
 
-export async function getLockPinStatus(profileId) {
-  const record = await getPinRecord(profileId)
-  return { hasPin: Boolean(record) }
-}
-
-export async function saveLockPin(profileId, body) {
-  const pin = validateLockPin(body.pin)
-  const existing = await getPinRecord(profileId)
-  if (existing) {
-    if (!body.currentPin) throw new HttpError(401, 'Enter your current lock PIN to change it.')
-    await verifyCurrentPin(profileId, body.currentPin, existing)
-  }
-
+async function storePin(profileId, pin) {
   const pinSalt = randomBytes(16).toString('hex')
   const response = await supabaseRestRequest(lockPinTable, {
     method: 'POST',
@@ -125,6 +113,29 @@ export async function saveLockPin(profileId, body) {
     await readRows(profileResponse, 'The lock PIN was saved, but account setup could not be completed.')
   }
   return { hasPin: true, lockPinRequired: false }
+}
+
+export async function getLockPinStatus(profileId) {
+  const record = await getPinRecord(profileId)
+  return { hasPin: Boolean(record) }
+}
+
+export async function saveLockPin(profileId, body) {
+  const pin = validateLockPin(body.pin)
+  const existing = await getPinRecord(profileId)
+  if (existing) {
+    if (!body.currentPin) throw new HttpError(401, 'Enter your current lock PIN to change it.')
+    await verifyCurrentPin(profileId, body.currentPin, existing)
+  }
+
+  return storePin(profileId, pin)
+}
+
+export async function resetLockPin(profileId, body) {
+  const pin = validateLockPin(body.pin)
+  const existing = await getPinRecord(profileId)
+  if (!existing) throw new HttpError(409, 'A lock PIN has not been created for this account.')
+  return storePin(profileId, pin)
 }
 
 export async function verifyLockPin(profileId, value) {

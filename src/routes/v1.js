@@ -80,10 +80,11 @@ import {
   requestSignInCode,
   signIn,
   signOut,
+  verifyOwnPassword,
   verifySignInCode,
 } from '../services/auth.js'
 import { completePasswordSetup } from '../services/password-setup.js'
-import { getLockPinStatus, saveLockPin, verifyLockPin } from '../services/lock-screen.js'
+import { getLockPinStatus, resetLockPin, saveLockPin, verifyLockPin } from '../services/lock-screen.js'
 import { listAdvertisements } from '../services/businesses.js'
 import {
   getBibleChapter,
@@ -119,6 +120,7 @@ import {
 } from '../services/gallery.js'
 import { requireAuthenticatedUser, requireMember, requireRole } from '../middleware/authentication.js'
 import { HttpError, readJsonBody, sendJson, sendPublicJson } from '../utils/http.js'
+import { validateNewPassword } from '../validators/auth.js'
 import {
   listAdminOfferingAccounts,
   listOfferingAccounts,
@@ -168,12 +170,10 @@ export async function handleV1Route(request, response, requestUrl) {
       throw new HttpError(409, 'This account does not require first-login password setup.')
     }
     const body = await readJsonBody(request)
-    if (typeof body.newPassword !== 'string' || body.newPassword.length < 12 || body.newPassword.length > 256) {
-      throw new HttpError(400, 'Choose a new password with at least 12 characters.')
-    }
+    const newPassword = validateNewPassword(body?.newPassword)
     const token = request.headers.authorization.match(/^Bearer\s+(.+)$/i)[1]
     sendJson(response, 200, {
-      data: await changeOwnPassword(token, { id: user.id, password: body.newPassword }),
+      data: await changeOwnPassword(token, { id: user.id, password: newPassword }),
     })
     return
   }
@@ -198,6 +198,15 @@ export async function handleV1Route(request, response, requestUrl) {
       sendJson(response, 200, { data: await saveLockPin(user.id, await readJsonBody(request)) })
       return
     }
+  }
+
+  if (requestUrl.pathname === '/api/v1/auth/lock-pin/reset' && request.method === 'POST') {
+    const user = await requireAuthenticatedUser(request)
+    if (user.mustChangePassword) throw new HttpError(403, 'Set your new password before resetting your lock PIN.')
+    const body = await readJsonBody(request)
+    await verifyOwnPassword(user, body.currentPassword)
+    sendJson(response, 200, { data: await resetLockPin(user.id, body) })
+    return
   }
 
   if (requestUrl.pathname === '/api/v1/auth/lock-pin/verify' && request.method === 'POST') {

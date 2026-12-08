@@ -50,16 +50,27 @@ export function validateLockPin(value) {
   return value
 }
 
+export function validateNewPassword(value) {
+  const password = typeof value === 'string' ? value : ''
+  if (
+    password.length < 6 ||
+    password.length > 256 ||
+    !/[A-Z]/.test(password) ||
+    !/[0-9]/.test(password) ||
+    !/[^A-Za-z0-9\s]/.test(password)
+  ) {
+    throw new HttpError(400, 'Choose a new password with at least 6 characters and no more than 256 characters, including one uppercase letter, one number, and one special character.')
+  }
+  return password
+}
+
 export function validatePasswordChange(body) {
   const currentPassword = typeof body.currentPassword === 'string' ? body.currentPassword : ''
   const newPassword = typeof body.newPassword === 'string' ? body.newPassword : ''
   if (!currentPassword || currentPassword.length > 256) {
     throw new HttpError(400, 'Enter your current password.')
   }
-  if (newPassword.length < 12 || newPassword.length > 256) {
-    throw new HttpError(400, 'Choose a new password with at least 12 characters.')
-  }
-  return { currentPassword, newPassword }
+  return { currentPassword, newPassword: validateNewPassword(newPassword) }
 }
 
 export function validatePasswordSetup(body) {
@@ -68,8 +79,5 @@ export function validatePasswordSetup(body) {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) {
     throw new HttpError(400, 'This password setup link is invalid, expired, or has already been used.')
   }
-  if (newPassword.length < 12 || newPassword.length > 256) {
-    throw new HttpError(400, 'Choose a new password with at least 12 characters.')
-  }
-  return { token, newPassword }
+  return { token, newPassword: validateNewPassword(newPassword) }
 }

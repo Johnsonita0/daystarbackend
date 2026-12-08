@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   validateLockPin,
   validateLoginCredentials,
+  validateNewPassword,
   validatePasswordChange,
   validateSignInCodeRequest,
   validateSignInCodeVerification,
@@ -14,6 +15,7 @@ import {
   requestSignInCode,
   signIn,
   signOut,
+  verifyOwnPassword,
   verifySignInCode,
 } from '../src/services/auth.js'
 import { HttpError } from '../src/utils/http.js'
@@ -54,19 +56,24 @@ test('one-time sign-in codes require exactly six digits', () => {
   )
 })
 
-test('lock PINs require four digits and account password changes require the current password', () => {
+test('lock PINs require four digits and account password changes require the current password and password policy', () => {
   assert.equal(validateLockPin('0427'), '0427')
   assert.throws(() => validateLockPin('427'), /four-digit PIN/)
   assert.throws(() => validateLockPin('12a4'), /four-digit PIN/)
   assert.deepEqual(validatePasswordChange({
     currentPassword: 'old password',
-    newPassword: 'a sufficiently long password',
+    newPassword: 'Aa1!bc',
   }), {
     currentPassword: 'old password',
-    newPassword: 'a sufficiently long password',
+    newPassword: 'Aa1!bc',
   })
-  assert.throws(() => validatePasswordChange({ newPassword: 'a sufficiently long password' }), /current password/)
-  assert.throws(() => validatePasswordChange({ currentPassword: 'old', newPassword: 'short' }), /at least 12 characters/)
+  assert.throws(() => validatePasswordChange({ newPassword: 'Aa1!bc' }), /current password/)
+  assert.equal(validateNewPassword('Aa1!bc'), 'Aa1!bc')
+  assert.throws(() => validateNewPassword('Aa1!b'), /at least 6 characters/)
+  assert.throws(() => validateNewPassword('aa1!bc'), /uppercase letter/)
+  assert.throws(() => validateNewPassword('Aabc!d'), /number/)
+  assert.throws(() => validateNewPassword('Aa12bc'), /special character/)
+  assert.throws(() => validateNewPassword(`Aa1!${'a'.repeat(253)}`), /no more than 256 characters/)
 })
 
 test('login rejects a phone number without an international country code', () => {
@@ -381,7 +388,7 @@ test('first password setup requires lock PIN creation', async (t) => {
   try {
     const result = await changeOwnPassword('access-token', {
       id: 'manager-id',
-      password: 'a sufficiently long password',
+      password: 'Aa1!bc',
     })
     assert.equal(result.lockPinRequired, true)
     assert.equal(profileUpdate.must_change_password, false)
@@ -418,7 +425,7 @@ test('Settings password change verifies the current password before updating', a
         email: 'ada@daystar.org',
       }, {
         currentPassword: 'wrong password',
-        newPassword: 'a sufficiently long password',
+        newPassword: 'Aa1!bc',
       }),
       /current password is incorrect/,
     )
@@ -426,6 +433,37 @@ test('Settings password change verifies the current password before updating', a
     assert.deepEqual(JSON.parse(requests[0].options.body), {
       email: 'ada@daystar.org',
       password: 'wrong password',
+    })
+  } finally {
+    for (const [key, value] of Object.entries(savedEnvironment)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  }
+})
+
+test('lock PIN recovery verifies the current account password with Supabase Auth', async (t) => {
+  const savedEnvironment = {
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY,
+  }
+  process.env.SUPABASE_URL = 'https://daystar.example'
+  process.env.SUPABASE_ANON_KEY = 'test-anon-key'
+  let request
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
+    request = { url: String(input), options }
+    return Response.json({ user: { id: 'manager-id' } })
+  })
+
+  try {
+    await verifyOwnPassword({
+      id: 'manager-id',
+      email: 'ada@daystar.org',
+    }, 'legacy password')
+    assert.equal(request.url, 'https://daystar.example/auth/v1/token?grant_type=password')
+    assert.deepEqual(JSON.parse(request.options.body), {
+      email: 'ada@daystar.org',
+      password: 'legacy password',
     })
   } finally {
     for (const [key, value] of Object.entries(savedEnvironment)) {

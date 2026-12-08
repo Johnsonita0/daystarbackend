@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { getLockPinStatus, saveLockPin, verifyLockPin } from '../src/services/lock-screen.js'
+import { getLockPinStatus, resetLockPin, saveLockPin, verifyLockPin } from '../src/services/lock-screen.js'
 
 function mockPinStorage(t) {
   const savedEnvironment = {
@@ -68,6 +68,11 @@ test('lock PINs are salted and hashed in Supabase, and can be changed and verifi
   assert.notEqual(storage.record.pin_salt, firstSalt)
   await assert.rejects(verifyLockPin(profileId, '0427'), /incorrect/)
   assert.deepEqual(await verifyLockPin(profileId, '5628'), { verified: true })
+
+  await resetLockPin(profileId, { pin: '2384' })
+  assert.notEqual(storage.record.pin_salt, firstSalt)
+  await assert.rejects(verifyLockPin(profileId, '5628'), /incorrect/)
+  assert.deepEqual(await verifyLockPin(profileId, '2384'), { verified: true })
 })
 
 test('five incorrect lock PIN attempts lock verification for one minute', async (t) => {
@@ -80,4 +85,12 @@ test('five incorrect lock PIN attempts lock verification for one minute', async 
   }
   await assert.rejects(verifyLockPin(profileId, '9999'), /Wait one minute/)
   await assert.rejects(verifyLockPin(profileId, '0427'), /Wait one minute/)
+})
+
+test('lock PIN reset is only available after a PIN has been created', async (t) => {
+  mockPinStorage(t)
+  await assert.rejects(
+    resetLockPin('98b0e2b2-ec59-45f2-a728-94883a058015', { pin: '2384' }),
+    /has not been created/,
+  )
 })

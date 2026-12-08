@@ -176,6 +176,24 @@ async function credentialsForIdentifier(identifier, password) {
   return { ...contact, password }
 }
 
+export async function verifyOwnPassword(user, currentPassword) {
+  if (typeof currentPassword !== 'string' || !currentPassword || currentPassword.length > 256) {
+    throw new HttpError(400, 'Enter your current password.')
+  }
+  const identifier = user.workerId
+    ? { workerId: user.workerId }
+    : user.email
+      ? { email: user.email }
+      : { phone: user.phone }
+  const credentials = await credentialsForIdentifier(identifier, currentPassword)
+  const verified = await requestAuth('token?grant_type=password', {
+    method: 'POST',
+    body: credentials,
+    invalidMessage: 'Your current password is incorrect.',
+  })
+  if (verified.user?.id !== user.id) throw new HttpError(401, 'Your current password is incorrect.')
+}
+
 async function contactForIdentifier(identifier) {
   if (identifier.email) return { email: identifier.email, type: 'email' }
   if (identifier.phone) return { phone: identifier.phone, type: 'sms' }
@@ -339,18 +357,7 @@ export async function changeOwnPassword(accessToken, user) {
 
 export async function changeOwnPasswordWithCurrent(accessToken, user, body) {
   const { currentPassword, newPassword } = validatePasswordChange(body)
-  const identifier = user.workerId
-    ? { workerId: user.workerId }
-    : user.email
-      ? { email: user.email }
-      : { phone: user.phone }
-  const credentials = await credentialsForIdentifier(identifier, currentPassword)
-  const verified = await requestAuth('token?grant_type=password', {
-    method: 'POST',
-    body: credentials,
-    invalidMessage: 'Your current password is incorrect.',
-  })
-  if (verified.user?.id !== user.id) throw new HttpError(401, 'Your current password is incorrect.')
+  await verifyOwnPassword(user, currentPassword)
 
   const response = await requestAuth('user', {
     method: 'PUT',
