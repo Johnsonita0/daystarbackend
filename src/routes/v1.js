@@ -131,8 +131,39 @@ import {
   getOfferingSetupStatus,
 } from '../services/offering.js'
 import { getPublicRealtimeConfig } from '../services/supabase.js'
+import {
+  getPushConfiguration,
+  removePushSubscription,
+  savePushSubscription,
+} from '../services/push-notifications.js'
 
 export async function handleV1Route(request, response, requestUrl) {
+  if (requestUrl.pathname === '/api/v1/push/config' && request.method === 'GET') {
+    sendJson(response, 200, { data: getPushConfiguration() })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/push/subscription') {
+    const user = await requireAuthenticatedUser(request)
+    if (user.mustChangePassword) {
+      throw new HttpError(403, 'Set your password before enabling device notifications.')
+    }
+    if (request.method === 'POST') {
+      sendJson(response, 201, {
+        data: await savePushSubscription(user.id, await readJsonBody(request)),
+      })
+      return
+    }
+    if (request.method === 'DELETE') {
+      const body = await readJsonBody(request)
+      sendJson(response, 200, {
+        data: await removePushSubscription(user.id, body.endpoint),
+      })
+      return
+    }
+    throw new HttpError(405, 'This device notification request method is not supported.')
+  }
+
   if (requestUrl.pathname === '/api/v1/realtime/config' && request.method === 'GET') {
     sendPublicJson(response, 200, { data: getPublicRealtimeConfig() }, 3600)
     return

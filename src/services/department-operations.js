@@ -1,6 +1,7 @@
 import { HttpError } from '../utils/http.js'
 import { validateUuid } from '../validators/admin.js'
 import { supabaseRestRequest } from './supabase.js'
+import { dispatchPushNotification } from './push-notifications.js'
 
 async function readRows(response, message) {
   if (!response.ok) {
@@ -200,7 +201,7 @@ export async function reviewWorkerAffiliationRequest(requestId, decision, actorI
   }
   const requestResponse = await supabaseRestRequest('department_affiliation_requests', {
     query: {
-      select: 'id,department_id',
+      select: 'id,department_id,profile_id',
       id: `eq.${validRequestId}`,
       status: 'eq.pending',
       limit: '1',
@@ -223,7 +224,16 @@ export async function reviewWorkerAffiliationRequest(requestId, decision, actorI
     console.error('Department affiliation review failed with status:', response.status)
     throw new HttpError(response.status === 404 ? 404 : 502, 'The department request could not be reviewed.')
   }
-  return response.json()
+  const result = await response.json()
+  await dispatchPushNotification([affiliation.profile_id], {
+    title: 'Department request update',
+    body: decision === 'approved'
+      ? 'Your request to join a department was approved.'
+      : 'Your request to join a department was declined.',
+    url: '/app/workers/',
+    tag: `department-request-${validRequestId}`,
+  })
+  return result
 }
 
 export async function updateManagedDepartmentMember(departmentId, profileId, position, actorId) {
@@ -246,6 +256,12 @@ export async function updateManagedDepartmentMember(departmentId, profileId, pos
     prefer: 'return=representation',
   })
   const rows = await readRows(response, 'The department position could not be updated.')
+  await dispatchPushNotification([validProfileId], {
+    title: 'Daystar department update',
+    body: 'Your role in a parish department has been updated.',
+    url: '/app/',
+    tag: `department-role-${validDepartmentId}`,
+  })
   return rows[0]
 }
 

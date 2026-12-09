@@ -69,6 +69,16 @@ function normalizeContactPhone(value) {
   return phone
 }
 
+function normalizeApplicationPhone(value) {
+  if (value === undefined || value === null || value === '') return null
+  if (typeof value !== 'string') throw new HttpError(400, 'Enter a valid phone number.')
+  const phone = value.trim().replace(/[\s().-]/g, '').replace(/^00/, '+')
+  if (!/^\+?\d{1,24}$/.test(phone)) {
+    throw new HttpError(400, 'Enter a valid phone number.')
+  }
+  return phone
+}
+
 function normalizeEmail(value) {
   if (value === undefined || value === null || value === '') return null
   if (typeof value !== 'string') throw new HttpError(400, 'Enter a valid email address.')
@@ -104,7 +114,7 @@ function driveFileId(value) {
 
 export function validateMemberApplication(body) {
   const email = normalizeEmail(body.email)
-  const phone = normalizeContactPhone(body.phone)
+  const phone = normalizeApplicationPhone(body.phone)
   requireContact(email, phone)
   return {
     display_name: requiredText(body.displayName, 'Full name', 80),

@@ -1,6 +1,7 @@
 import { HttpError } from '../utils/http.js'
 import { validateUuid } from '../validators/admin.js'
 import { supabaseRestRequest } from './supabase.js'
+import { dispatchPushNotification } from './push-notifications.js'
 
 async function readRows(response, message) {
   if (!response.ok) {
@@ -203,6 +204,27 @@ export async function createCommunityMessage(roomId, body, actor) {
   })
   const rows = await readRows(response, 'Your message could not be sent.')
   if (!rows[0]) throw new HttpError(502, 'Your message could not be sent.')
+  try {
+    const membershipResource = room.kind === 'department'
+      ? 'department_memberships'
+      : 'community_room_memberships'
+    const membershipQuery = room.kind === 'department'
+      ? { select: 'profile_id', department_id: `eq.${room.department_id}` }
+      : { select: 'profile_id', room_id: `eq.${room.id}` }
+    const membershipResponse = await supabaseRestRequest(membershipResource, { query: membershipQuery })
+    const memberships = await readRows(membershipResponse, 'Community notification recipients could not be loaded.')
+    await dispatchPushNotification(
+      memberships.map(({ profile_id }) => profile_id).filter((profileId) => profileId !== actor.id),
+      {
+        title: `New message in ${room.name}`,
+        body: `A new message was posted by ${rows[0].author?.display_name || 'a Daystar member'}.`,
+        url: '/app/',
+        tag: `community-${room.id}`,
+      },
+    )
+  } catch (error) {
+    console.error('Community message push notification could not be dispatched:', error)
+  }
   return mapMessage(rows[0])
 }
 

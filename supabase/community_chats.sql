@@ -87,5 +87,4 @@ from main.departments
 on conflict (department_id) do update set name = excluded.name;
 
 notify pgrst, 'reload schema';
-
 commit;

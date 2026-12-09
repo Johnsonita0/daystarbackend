@@ -23,6 +23,7 @@ import {
 } from './supabase.js'
 import { sendChurchEmail } from './transactional-email.js'
 import { createPasswordSetupLink } from './password-setup.js'
+import { dispatchPushNotification, dispatchPushNotificationToAll } from './push-notifications.js'
 
 const profileFields = 'id,display_name,phone,email,worker_id,avatar_url,birth_date,role,status,must_change_password,created_at,updated_at'
 const publicContentTypes = new Set(['sermon', 'sunday_school', 'devotional', 'announcement'])
@@ -119,11 +120,15 @@ async function deleteAuthUser(userId) {
 }
 
 async function createProvisionedMember(account) {
+  const authPhone = /^\+[1-9]\d{7,14}$/.test(account.phone || '') ? account.phone : null
+  if (!account.email && !authPhone) {
+    throw new HttpError(400, 'An email address or phone number with its country code is required to activate the account.')
+  }
   const temporaryPassword = createTemporaryPassword()
   const createResponse = await supabaseAuthAdminRequest('users', {
     body: {
       ...(account.email ? { email: account.email, email_confirm: true } : {}),
-      ...(account.phone ? { phone: account.phone, phone_confirm: true } : {}),
+      ...(authPhone ? { phone: authPhone, phone_confirm: true } : {}),
       password: temporaryPassword,
       user_metadata: {
         display_name: account.display_name,
@@ -550,6 +555,12 @@ export async function assignDepartmentMember(departmentId, profileId, body) {
     },
   })
   const rows = await readRows(response, 'The department assignment could not be saved.')
+  await dispatchPushNotification([validProfileId], {
+    title: 'Daystar department update',
+    body: 'You have been added to a parish department.',
+    url: '/app/',
+    tag: `department-assignment-${validDepartmentId}`,
+  })
   return rows[0]
 }
 
@@ -671,12 +682,25 @@ export async function createAdminContent(body, actorId) {
     prefer: 'return=representation',
   })
   const rows = await readRows(response, 'The parish content could not be published.')
+  if (rows[0]?.content_type === 'announcement' && rows[0]?.status === 'published') {
+    await dispatchPushNotificationToAll({
+      title: 'New parish announcement',
+      body: rows[0].title,
+      url: '/app/',
+      tag: `announcement-${rows[0].id}`,
+    })
+  }
   return rows[0]
 }
 
 export async function updateAdminContentStatus(contentId, status) {
   const id = validateUuid(contentId, 'Content ID')
   const nextStatus = validateContentStatus(status)
+  const existingResponse = await supabaseRestRequest('parish_content', {
+    query: { select: 'id,content_type,status', id: `eq.${id}`, limit: '1' },
+  })
+  const existingRows = await readRows(existingResponse, 'The parish content could not be loaded.')
+  if (!existingRows[0]) throw new HttpError(404, 'That content could not be found.')
   const response = await supabaseRestRequest('parish_content', {
     method: 'PATCH',
     query: { id: `eq.${id}` },
@@ -689,6 +713,18 @@ export async function updateAdminContentStatus(contentId, status) {
   })
   const rows = await readRows(response, 'The parish content status could not be updated.')
   if (!rows[0]) throw new HttpError(404, 'That content could not be found.')
+  if (
+    existingRows[0].content_type === 'announcement'
+    && existingRows[0].status !== 'published'
+    && nextStatus === 'published'
+  ) {
+    await dispatchPushNotificationToAll({
+      title: 'New parish announcement',
+      body: rows[0].title,
+      url: '/app/',
+      tag: `announcement-${rows[0].id}`,
+    })
+  }
   return rows[0]
 }
 
@@ -733,6 +769,7 @@ export async function getAdminLiveStream() {
 
 export async function updateAdminLiveStream(body, actorId) {
   const stream = validateLiveStream(body)
+  const previousSettings = stream.isLive ? await getStreamSettings() : null
   const response = await supabaseRestRequest('live_stream_settings', {
     method: 'POST',
     query: { on_conflict: 'id' },
@@ -740,6 +777,14 @@ export async function updateAdminLiveStream(body, actorId) {
     prefer: 'resolution=merge-duplicates,return=representation',
   })
   const rows = await readRows(response, 'The livestream settings could not be saved.')
+  if (stream.isLive && !previousSettings?.is_live) {
+    await dispatchPushNotificationToAll({
+      title: 'Daystar is live',
+      body: stream.title || 'Join the live parish service now.',
+      url: '/app/',
+      tag: 'daystar-live-service',
+    })
+  }
   return createStreamView(rows[0])
 }
 

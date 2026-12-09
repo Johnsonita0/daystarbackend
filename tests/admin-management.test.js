@@ -269,6 +269,14 @@ test('membership forms require contact details and normalize submitted values', 
     () => validateMemberApplication({ displayName: 'Ada', email: '', phone: '' }),
     /email address or an international phone number/,
   )
+  assert.equal(
+    validateMemberApplication({ displayName: 'Ada', email: 'ada@daystar.org', phone: '0801-234-5678' }).phone,
+    '08012345678',
+  )
+  assert.throws(
+    () => validateMemberAccount({ displayName: 'Ada', email: 'ada@daystar.org', phone: '08012345678' }),
+    /phone number with its country code/,
+  )
   assert.throws(
     () => validateMemberAccount({
       displayName: 'Ada',
