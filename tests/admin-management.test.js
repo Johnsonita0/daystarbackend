@@ -16,6 +16,7 @@ import {
   assignDepartmentMember,
   createAdminContent,
   updateAdminMember,
+  updateAdminLiveStream,
 } from '../src/services/admin-management.js'
 
 test('member updates permit only member or worker account roles', () => {
@@ -197,6 +198,61 @@ test('parish content and live stream inputs are validated', () => {
     }),
     /Instagram profile or live stream/,
   )
+})
+
+test('starting a live stream reports zero deliveries when no devices are subscribed', async (t) => {
+  const savedEnvironment = {
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+    WEB_PUSH_PUBLIC_KEY: process.env.WEB_PUSH_PUBLIC_KEY,
+    WEB_PUSH_PRIVATE_KEY: process.env.WEB_PUSH_PRIVATE_KEY,
+    WEB_PUSH_SUBJECT: process.env.WEB_PUSH_SUBJECT,
+  }
+  process.env.SUPABASE_URL = 'https://daystar.example'
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key'
+  process.env.WEB_PUSH_PUBLIC_KEY = 'test-public-key'
+  process.env.WEB_PUSH_PRIVATE_KEY = 'test-private-key'
+  process.env.WEB_PUSH_SUBJECT = 'mailto:push@daystar.org'
+
+  t.mock.method(globalThis, 'fetch', async (input) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith('/live_stream_settings')) {
+      if (url.searchParams.has('on_conflict')) {
+        return Response.json([{
+          id: 1,
+          title: 'Sunday worship',
+          platform: 'youtube',
+          stream_url: 'https://youtu.be/AbCdEfGh123',
+          is_live: true,
+        }])
+      }
+      return Response.json([{
+        id: 1,
+        title: 'Sunday worship',
+        platform: 'youtube',
+        stream_url: 'https://youtu.be/AbCdEfGh123',
+        is_live: false,
+      }])
+    }
+    if (url.pathname.endsWith('/web_push_subscriptions')) return Response.json([])
+    throw new Error(`Unexpected request: ${url}`)
+  })
+
+  try {
+    const saved = await updateAdminLiveStream({
+      title: 'Sunday worship',
+      platform: 'youtube',
+      streamUrl: 'https://youtu.be/AbCdEfGh123',
+      isLive: true,
+    }, '123e4567-e89b-12d3-a456-426614174001')
+    assert.equal(saved.isLive, true)
+    assert.deepEqual(saved.notificationResult, { sent: 0 })
+  } finally {
+    for (const [key, value] of Object.entries(savedEnvironment)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  }
 })
 
 test('announcement images are validated and saved from the landing-media bucket', async (t) => {

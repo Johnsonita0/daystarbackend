@@ -769,7 +769,7 @@ export async function getAdminLiveStream() {
 
 export async function updateAdminLiveStream(body, actorId) {
   const stream = validateLiveStream(body)
-  const previousSettings = stream.isLive ? await getStreamSettings() : null
+  const previousSettings = stream.is_live ? await getStreamSettings() : null
   const response = await supabaseRestRequest('live_stream_settings', {
     method: 'POST',
     query: { on_conflict: 'id' },
@@ -777,15 +777,16 @@ export async function updateAdminLiveStream(body, actorId) {
     prefer: 'resolution=merge-duplicates,return=representation',
   })
   const rows = await readRows(response, 'The livestream settings could not be saved.')
-  if (stream.isLive && !previousSettings?.is_live) {
-    await dispatchPushNotificationToAll({
+  let notificationResult = null
+  if (stream.is_live && !previousSettings?.is_live) {
+    notificationResult = await dispatchPushNotificationToAll({
       title: 'Daystar is live',
       body: stream.title || 'Join the live parish service now.',
       url: '/app/',
       tag: 'daystar-live-service',
     })
   }
-  return createStreamView(rows[0])
+  return { ...createStreamView(rows[0]), ...(notificationResult ? { notificationResult } : {}) }
 }
 
 export async function stopLiveStream(actor) {
