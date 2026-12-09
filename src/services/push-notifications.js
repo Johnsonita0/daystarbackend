@@ -181,6 +181,11 @@ export async function sendPushNotification(profileIds, notification) {
 }
 
 export async function sendPushNotificationToAll(notification) {
+  if (!getVapidConfiguration()) {
+    console.warn('Device notification delivery skipped: WEB_PUSH VAPID settings are not configured.')
+    return { sent: 0 }
+  }
+
   const response = await supabaseRestRequest('web_push_subscriptions', {
     query: { select: 'profile_id', limit: '1000' },
   })
