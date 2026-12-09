@@ -136,8 +136,43 @@ import {
   removePushSubscription,
   savePushSubscription,
 } from '../services/push-notifications.js'
+import {
+  listNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
+} from '../services/notifications.js'
 
 export async function handleV1Route(request, response, requestUrl) {
+  if (requestUrl.pathname === '/api/v1/notifications') {
+    const user = await requireAuthenticatedUser(request)
+    if (user.mustChangePassword) {
+      throw new HttpError(403, 'Set your password before accessing notifications.')
+    }
+    if (request.method === 'GET') {
+      sendJson(response, 200, { data: await listNotifications(user.id) })
+      return
+    }
+    if (request.method === 'PATCH') {
+      sendJson(response, 200, { data: await markAllNotificationsRead(user.id) })
+      return
+    }
+    throw new HttpError(405, 'This notifications request method is not supported.')
+  }
+
+  const notification = requestUrl.pathname.match(
+    /^\/api\/v1\/notifications\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i,
+  )
+  if (notification && request.method === 'PATCH') {
+    const user = await requireAuthenticatedUser(request)
+    if (user.mustChangePassword) {
+      throw new HttpError(403, 'Set your password before accessing notifications.')
+    }
+    sendJson(response, 200, {
+      data: await markNotificationRead(user.id, notification[1]),
+    })
+    return
+  }
+
   if (requestUrl.pathname === '/api/v1/push/config' && request.method === 'GET') {
     sendJson(response, 200, { data: getPushConfiguration() })
     return

@@ -153,6 +153,25 @@ test('recent birthday comments request reaction summaries for only the returned 
 
 test('birthday comments always use the authenticated author and reaction upserts avoid query-body leakage', async (t) => {
   const requests = []
+  const originalPushConfiguration = {
+    publicKey: process.env.WEB_PUSH_PUBLIC_KEY,
+    privateKey: process.env.WEB_PUSH_PRIVATE_KEY,
+    subject: process.env.WEB_PUSH_SUBJECT,
+  }
+  delete process.env.WEB_PUSH_PUBLIC_KEY
+  delete process.env.WEB_PUSH_PRIVATE_KEY
+  delete process.env.WEB_PUSH_SUBJECT
+  t.after(() => {
+    for (const [name, value] of Object.entries({
+      WEB_PUSH_PUBLIC_KEY: originalPushConfiguration.publicKey,
+      WEB_PUSH_PRIVATE_KEY: originalPushConfiguration.privateKey,
+      WEB_PUSH_SUBJECT: originalPushConfiguration.subject,
+    })) {
+      if (value === undefined) delete process.env[name]
+      else process.env[name] = value
+    }
+  })
+  t.mock.method(console, 'warn', () => {})
   configureSupabase(t, async (input, init = {}) => {
     const url = new URL(String(input))
     requests.push({ url, init })
@@ -170,6 +189,9 @@ test('birthday comments always use the authenticated author and reaction upserts
         id: commentId,
         created_at: '2026-03-01T10:00:00.000Z',
       }])
+    }
+    if (url.pathname.endsWith('/app_notifications') && init.method === 'POST') {
+      return new Response(null, { status: 201 })
     }
     if (url.pathname.endsWith('/birthday_post_reactions') && init.method === 'POST') {
       return Response.json([{ reaction: 'celebrate' }])
@@ -190,6 +212,14 @@ test('birthday comments always use the authenticated author and reaction upserts
     parent_comment_id: null,
     body: 'Happy birthday!',
   })
+  const notificationWrite = requests.find(({ url }) => url.pathname.endsWith('/app_notifications'))
+  assert.deepEqual(JSON.parse(notificationWrite.init.body), [{
+    profile_id: celebrantId,
+    actor_profile_id: authorId,
+    notification_type: 'birthday_comment',
+    message: 'Someone commented on your birthday post.',
+    destination: 'Community',
+  }])
 
   await setBirthdayPostReaction(celebrantId, authorId, { reaction: 'celebrate' })
   const reactionWrite = requests.find(({ url, init }) => (
@@ -202,4 +232,63 @@ test('birthday comments always use the authenticated author and reaction upserts
     profile_id: authorId,
     reaction: 'celebrate',
   })
+})
+
+test('birthday replies notify the celebrant and parent author, excluding the replying user', async (t) => {
+  const replyAuthorId = 'c4f6b6b5-4e51-4fe9-9b82-9a3a5199a761'
+  let notificationBody
+  const originalPushConfiguration = {
+    publicKey: process.env.WEB_PUSH_PUBLIC_KEY,
+    privateKey: process.env.WEB_PUSH_PRIVATE_KEY,
+    subject: process.env.WEB_PUSH_SUBJECT,
+  }
+  delete process.env.WEB_PUSH_PUBLIC_KEY
+  delete process.env.WEB_PUSH_PRIVATE_KEY
+  delete process.env.WEB_PUSH_SUBJECT
+  t.after(() => {
+    for (const [name, value] of Object.entries({
+      WEB_PUSH_PUBLIC_KEY: originalPushConfiguration.publicKey,
+      WEB_PUSH_PRIVATE_KEY: originalPushConfiguration.privateKey,
+      WEB_PUSH_SUBJECT: originalPushConfiguration.subject,
+    })) {
+      if (value === undefined) delete process.env[name]
+      else process.env[name] = value
+    }
+  })
+  t.mock.method(console, 'warn', () => {})
+  configureSupabase(t, async (input, init = {}) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith('/user_profiles')) {
+      return Response.json([{
+        id: celebrantId,
+        display_name: 'Celebrant',
+        avatar_url: null,
+        role: 'member',
+        status: 'active',
+      }])
+    }
+    if (url.pathname.endsWith('/birthday_comments') && init.method === 'POST') {
+      return Response.json([{ id: replyId, created_at: '2026-03-01T10:00:00.000Z' }])
+    }
+    if (url.pathname.endsWith('/birthday_comments')) {
+      return Response.json([{
+        id: commentId,
+        parent_comment_id: null,
+        author_profile_id: authorId,
+      }])
+    }
+    if (url.pathname.endsWith('/app_notifications') && init.method === 'POST') {
+      notificationBody = JSON.parse(init.body)
+      return new Response(null, { status: 201 })
+    }
+    throw new Error(`Unexpected Supabase resource: ${url.pathname} ${init.method}`)
+  })
+
+  await createBirthdayComment(celebrantId, replyAuthorId, {
+    content: 'Thank you!',
+    parentCommentId: commentId,
+  })
+  assert.deepEqual(notificationBody.map((row) => row.profile_id), [celebrantId, authorId])
+  assert.ok(notificationBody.every((row) => row.notification_type === 'birthday_reply'))
+  assert.ok(notificationBody.every((row) => row.actor_profile_id === replyAuthorId))
 })

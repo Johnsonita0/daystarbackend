@@ -43,6 +43,7 @@ Without Supabase configuration, local business submissions are stored in
 - First-login password setup at `/api/v1/auth/change-password`
 - Member profile photos and private personal galleries at `/api/v1/profile`
 - Signed-in member and worker ID card details at `/api/v1/profile/id-card`
+- Signed-in in-app notifications at `/api/v1/notifications`
 - Media department service photos and member saves at `/api/v1/service-photos`
 - Admin-only department and membership management at `/api/v1/admin/departments`
 - Worker weekly Evangelism reports, admin review, contact actions, and CSV/PDF exports
@@ -91,6 +92,15 @@ feature migrations, including `community_chats.sql`, run
 clients. The broadcast contains table names and operation types only; clients
 reload changed data through the authenticated API. Re-run the realtime script
 after adding new tables to the `main` schema.
+
+To persist birthday comment/reply and chat notifications for each recipient,
+run `supabase/app_notifications.sql` after `supabase/app_realtime.sql`. The
+in-app bell loads and marks notifications through the authenticated API; direct
+anonymous and authenticated table access remains disabled. Apply
+`supabase/push_notifications.sql` and configure the Web Push VAPID environment
+variables as well to deliver the same events to opted-in devices. The
+notifications migration installs its own realtime trigger; no further realtime
+script run is needed for this table.
 
 Before deploying the worker-ID, landing-page editor, and visit-planner features,
 run `supabase/feature_updates.sql` in the Supabase SQL Editor after the existing

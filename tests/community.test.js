@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  createCommunityMessage,
   listCommunityRoomMembers,
   listCommunityMessages,
   listCommunityRooms,
@@ -63,6 +64,57 @@ test('a department Head can remove a message from their own department room', as
     assert.deepEqual(result, { removed: true })
     assert.equal(requests[2].options.method, 'DELETE')
     assert.match(requests[2].url, /room_id=eq\./)
+  })
+})
+
+test('new chat messages create in-app notifications for other room members', async (t) => {
+  const recipientId = 'c0d8c1d9-4d31-4c61-a0cc-48d3b3d19f90'
+  const originalPushConfiguration = {
+    publicKey: process.env.WEB_PUSH_PUBLIC_KEY,
+    privateKey: process.env.WEB_PUSH_PRIVATE_KEY,
+    subject: process.env.WEB_PUSH_SUBJECT,
+  }
+  delete process.env.WEB_PUSH_PUBLIC_KEY
+  delete process.env.WEB_PUSH_PRIVATE_KEY
+  delete process.env.WEB_PUSH_SUBJECT
+  t.after(() => {
+    for (const [name, value] of Object.entries({
+      WEB_PUSH_PUBLIC_KEY: originalPushConfiguration.publicKey,
+      WEB_PUSH_PRIVATE_KEY: originalPushConfiguration.privateKey,
+      WEB_PUSH_SUBJECT: originalPushConfiguration.subject,
+    })) {
+      if (value === undefined) delete process.env[name]
+      else process.env[name] = value
+    }
+  })
+  t.mock.method(console, 'warn', () => {})
+
+  await withSupabaseResponses([
+    [{ id: roomId, name: 'Teenagers & Youth', kind: 'youth', department_id: null }],
+    [{ room_id: roomId, profile_id: actorId }],
+    [{
+      id: messageId,
+      body: 'Hello everyone.',
+      created_at: '2026-12-09T10:00:00.000Z',
+      author: { id: actorId, display_name: 'Member', avatar_url: null, role: 'member' },
+    }],
+    [{ profile_id: actorId }, { profile_id: recipientId }, { profile_id: recipientId }],
+    new Response(null, { status: 201 }),
+  ], async ({ requests }) => {
+    const message = await createCommunityMessage(roomId, 'Hello everyone.', {
+      id: actorId,
+      role: 'member',
+    })
+    assert.equal(message.id, messageId)
+    const notificationRequest = requests[4]
+    assert.match(notificationRequest.url, /\/rest\/v1\/app_notifications$/)
+    assert.deepEqual(JSON.parse(notificationRequest.options.body), [{
+      profile_id: recipientId,
+      actor_profile_id: actorId,
+      notification_type: 'community_message',
+      message: 'New message in Teenagers & Youth from Member.',
+      destination: 'Community',
+    }])
   })
 })
 

@@ -5,6 +5,7 @@ import {
   birthdayReactionTypes,
 } from '../validators/birthday-community.js'
 import { supabaseRestRequest } from './supabase.js'
+import { dispatchActivityNotification } from './notifications.js'
 
 const MAX_BIRTHDAY_COMMENTS = 200
 const commentSelect = [
@@ -190,11 +191,12 @@ export async function listRecentBirthdayComments(profileId) {
 export async function createBirthdayComment(celebrantId, profileId, body) {
   const { content, parentCommentId } = validateBirthdayComment(body)
   await getActiveCelebrant(celebrantId)
+  let parentAuthorId = null
 
   if (parentCommentId) {
     const response = await supabaseRestRequest('birthday_comments', {
       query: {
-        select: 'id,parent_comment_id',
+        select: 'id,parent_comment_id,author_profile_id',
         id: `eq.${parentCommentId}`,
         celebrant_profile_id: `eq.${celebrantId}`,
         limit: '1',
@@ -205,6 +207,7 @@ export async function createBirthdayComment(celebrantId, profileId, body) {
     if (parents[0].parent_comment_id) {
       throw new HttpError(400, 'Replies can be added to a birthday comment, not another reply.')
     }
+    parentAuthorId = parents[0].author_profile_id
   }
 
   const response = await supabaseRestRequest('birthday_comments', {
@@ -220,6 +223,22 @@ export async function createBirthdayComment(celebrantId, profileId, body) {
   })
   const rows = await readRows(response, 'Your birthday comment could not be saved.')
   if (!rows[0]) throw new HttpError(502, 'Your birthday comment could not be saved.')
+  const isReply = Boolean(parentCommentId)
+  await dispatchActivityNotification(
+    [celebrantId, ...(parentAuthorId ? [parentAuthorId] : [])],
+    {
+      actorId: profileId,
+      type: isReply ? 'birthday_reply' : 'birthday_comment',
+      message: isReply
+        ? 'Someone replied to your birthday comment.'
+        : 'Someone commented on your birthday post.',
+      title: isReply ? 'New birthday reply' : 'New birthday comment',
+      body: isReply
+        ? 'Someone replied to your birthday comment.'
+        : 'Someone commented on your birthday post.',
+      tag: `birthday-comment-${rows[0].id}`,
+    },
+  )
   return { id: rows[0].id, createdAt: rows[0].created_at }
 }
 
