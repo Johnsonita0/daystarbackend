@@ -24,6 +24,8 @@ import {
 import { sendChurchEmail } from './transactional-email.js'
 import { createPasswordSetupLink } from './password-setup.js'
 import { dispatchPushNotification, dispatchPushNotificationToAll } from './push-notifications.js'
+import { validateNewPassword } from '../validators/auth.js'
+import { setAdminLockPin } from './lock-screen.js'
 
 const profileFields = 'id,display_name,phone,email,worker_id,avatar_url,birth_date,role,status,must_change_password,created_at,updated_at'
 const publicContentTypes = new Set(['sermon', 'sunday_school', 'devotional', 'announcement'])
@@ -475,6 +477,72 @@ export async function updateAdminMember(profileId, body, actorId) {
     temporaryPassword,
     emailNotification: await sendAccountWelcomeEmail(member),
   }
+}
+
+async function getManageableMember(profileId, actorId) {
+  const id = validateUuid(profileId, 'Member ID')
+  const response = await supabaseRestRequest('user_profiles', {
+    query: { select: 'id,role,must_change_password', id: `eq.${id}`, limit: '1' },
+  })
+  const rows = await readRows(response, 'The member profile could not be loaded.')
+  const member = rows[0]
+  if (!member) throw new HttpError(404, 'That member could not be found.')
+  if (id === actorId) throw new HttpError(403, 'You cannot change your own administrator account.')
+  if (member.role === 'admin') throw new HttpError(403, 'Administrator access cannot be changed here.')
+  return { id, member }
+}
+
+async function restorePasswordChangeRequirement(profileId, required) {
+  try {
+    const response = await supabaseRestRequest('user_profiles', {
+      method: 'PATCH',
+      query: { id: `eq.${profileId}` },
+      body: { must_change_password: required, updated_at: new Date().toISOString() },
+      prefer: 'return=minimal',
+    })
+    if (!response.ok) {
+      console.error('Member password setup flag rollback failed with status:', response.status)
+    }
+  } catch (error) {
+    console.error('Member password setup flag rollback failed:', error)
+  }
+}
+
+export async function setAdminMemberPassword(profileId, body, actorId) {
+  const password = validateNewPassword(body?.password)
+  const { id, member } = await getManageableMember(profileId, actorId)
+
+  const profileResponse = await supabaseRestRequest('user_profiles', {
+    method: 'PATCH',
+    query: { id: `eq.${id}` },
+    body: { must_change_password: true, updated_at: new Date().toISOString() },
+    prefer: 'return=representation',
+  })
+  const profileRows = await readRows(profileResponse, 'The member password could not be updated.')
+  if (!profileRows[0]) throw new HttpError(404, 'That member could not be found.')
+
+  let authResponse
+  try {
+    authResponse = await supabaseAuthAdminRequest(`users/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: { password },
+    })
+  } catch (error) {
+    await restorePasswordChangeRequirement(id, member.must_change_password === true)
+    throw error
+  }
+  if (!authResponse.ok) {
+    console.error('Admin member password update failed with status:', authResponse.status)
+    await restorePasswordChangeRequirement(id, member.must_change_password === true)
+    throw new HttpError(502, 'The member password could not be updated.')
+  }
+
+  return { updated: true, mustChangePassword: true }
+}
+
+export async function setAdminMemberPin(profileId, body, actorId) {
+  const { id } = await getManageableMember(profileId, actorId)
+  return setAdminLockPin(id, body?.pin)
 }
 
 export async function listAdminDepartments() {

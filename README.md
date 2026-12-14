@@ -36,6 +36,7 @@ Without Supabase configuration, local business submissions are stored in
 - `GET /api/v1/live-stream` and `GET /api/v1/advertisements`
 - `GET /api/v1/landing-content` and `POST /api/v1/visitor-plans`
 - Admin-only member search, account creation, and profile updates at `/api/v1/admin/members`
+- Admin-only member password and lock PIN updates at `/api/v1/admin/members/:id/password` and `/api/v1/admin/members/:id/pin`; password updates require a new password at the member’s next sign-in, and PINs are salted and hashed
 - Admin-only landing page editing, image uploads, visit planner responses, replies, and archiving
 - Admin-only CSV member account import at `/api/v1/admin/members/import`
 - Admin-only application review at `/api/v1/admin/member-applications`

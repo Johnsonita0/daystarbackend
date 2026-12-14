@@ -131,6 +131,11 @@ export async function saveLockPin(profileId, body) {
   return storePin(profileId, pin)
 }
 
+export async function setAdminLockPin(profileId, value) {
+  const pin = validateLockPin(value)
+  return storePin(profileId, pin)
+}
+
 export async function resetLockPin(profileId, body) {
   const pin = validateLockPin(body.pin)
   const existing = await getPinRecord(profileId)

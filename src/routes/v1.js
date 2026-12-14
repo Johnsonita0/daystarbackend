@@ -19,6 +19,8 @@ import {
   removeDepartmentMember,
   reviewMemberApplication,
   searchAdminMembers,
+  setAdminMemberPassword,
+  setAdminMemberPin,
   stopLiveStream,
   updateAdminAdStatus,
   updateAdminContentStatus,
@@ -985,6 +987,28 @@ export async function handleV1Route(request, response, requestUrl) {
     await requireRole(request, 'admin')
     sendJson(response, 201, {
       data: await createAdminMember(await readJsonBody(request)),
+    })
+    return
+  }
+
+  const memberPassword = requestUrl.pathname.match(
+    /^\/api\/v1\/admin\/members\/([0-9a-f-]{36})\/password$/i,
+  )
+  if (memberPassword && request.method === 'PUT') {
+    const admin = await requireRole(request, 'admin')
+    sendJson(response, 200, {
+      data: await setAdminMemberPassword(memberPassword[1], await readJsonBody(request), admin.id),
+    })
+    return
+  }
+
+  const memberPin = requestUrl.pathname.match(
+    /^\/api\/v1\/admin\/members\/([0-9a-f-]{36})\/pin$/i,
+  )
+  if (memberPin && request.method === 'PUT') {
+    const admin = await requireRole(request, 'admin')
+    sendJson(response, 200, {
+      data: await setAdminMemberPin(memberPin[1], await readJsonBody(request), admin.id),
     })
     return
   }

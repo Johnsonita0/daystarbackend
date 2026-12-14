@@ -15,6 +15,8 @@ import {
 import {
   assignDepartmentMember,
   createAdminContent,
+  setAdminMemberPassword,
+  setAdminMemberPin,
   updateAdminMember,
   updateAdminLiveStream,
 } from '../src/services/admin-management.js'
@@ -88,6 +90,103 @@ test('promoting a member resets their password and returns the generated worker 
     assert.deepEqual(result.emailNotification, { sent: false, reason: 'email_not_configured' })
     assert.equal(requests[2].options.method, 'PUT')
     assert.equal(JSON.parse(requests[2].options.body).password, result.temporaryPassword)
+  } finally {
+    for (const [key, value] of Object.entries(savedEnvironment)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  }
+})
+
+test('admin password updates force the member to choose a new password at next sign-in', async (t) => {
+  const savedEnvironment = {
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+  }
+  process.env.SUPABASE_URL = 'https://daystar.example'
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key'
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
+    const url = new URL(String(input))
+    requests.push({ url, options })
+    if (url.pathname.endsWith('/user_profiles') && options?.method === 'PATCH') {
+      return Response.json([{ id: '123e4567-e89b-12d3-a456-426614174000' }])
+    }
+    if (url.pathname.endsWith('/user_profiles')) {
+      return Response.json([{
+        id: '123e4567-e89b-12d3-a456-426614174000',
+        role: 'member',
+        must_change_password: false,
+      }])
+    }
+    if (url.pathname.endsWith('/auth/v1/admin/users/123e4567-e89b-12d3-a456-426614174000')) {
+      return Response.json({ id: '123e4567-e89b-12d3-a456-426614174000' })
+    }
+    throw new Error(`Unexpected request: ${url}`)
+  })
+
+  try {
+    const result = await setAdminMemberPassword(
+      '123e4567-e89b-12d3-a456-426614174000',
+      { password: 'Strong!Pass1' },
+      '123e4567-e89b-12d3-a456-426614174001',
+    )
+    assert.deepEqual(result, { updated: true, mustChangePassword: true })
+    assert.equal(JSON.parse(requests[1].options.body).must_change_password, true)
+    assert.equal(JSON.parse(requests[2].options.body).password, 'Strong!Pass1')
+    await assert.rejects(
+      setAdminMemberPassword(
+        '123e4567-e89b-12d3-a456-426614174000',
+        { password: 'weak' },
+        '123e4567-e89b-12d3-a456-426614174001',
+      ),
+      /Choose a new password/,
+    )
+  } finally {
+    for (const [key, value] of Object.entries(savedEnvironment)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  }
+})
+
+test('admin PIN updates store a salted hash rather than the PIN itself', async (t) => {
+  const savedEnvironment = {
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+  }
+  process.env.SUPABASE_URL = 'https://daystar.example'
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key'
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
+    const url = new URL(String(input))
+    requests.push({ url, options })
+    if (url.pathname.endsWith('/user_profiles') && options?.method !== 'PATCH') {
+      return Response.json([{
+        id: '123e4567-e89b-12d3-a456-426614174000',
+        role: 'member',
+        must_change_password: false,
+      }])
+    }
+    if (url.pathname.endsWith('/user_lock_pins')) return new Response(null, { status: 204 })
+    if (url.pathname.endsWith('/user_profiles') && options?.method === 'PATCH') {
+      return new Response(null, { status: 204 })
+    }
+    throw new Error(`Unexpected request: ${url}`)
+  })
+
+  try {
+    const result = await setAdminMemberPin(
+      '123e4567-e89b-12d3-a456-426614174000',
+      { pin: '0123' },
+      '123e4567-e89b-12d3-a456-426614174001',
+    )
+    const savedPin = JSON.parse(requests[1].options.body)
+    assert.deepEqual(result, { hasPin: true, lockPinRequired: false })
+    assert.equal(savedPin.profile_id, '123e4567-e89b-12d3-a456-426614174000')
+    assert.equal(savedPin.pin_salt.length, 32)
+    assert.notEqual(savedPin.pin_hash, '0123')
+    assert.equal(JSON.parse(requests[2].options.body).lock_pin_required, false)
   } finally {
     for (const [key, value] of Object.entries(savedEnvironment)) {
       if (value === undefined) delete process.env[key]
