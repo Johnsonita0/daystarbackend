@@ -3,6 +3,7 @@ import test from 'node:test'
 import apiHandler from '../api/index.js'
 import {
   getBibleChapter,
+  listBibleBooks,
   listBibleChapters,
   listBibleTranslations,
 } from '../src/services/bible.js'
@@ -32,6 +33,9 @@ test('Bible catalog includes verified open Yoruba, Igbo and English editions', (
       { id: 'kjv', languageCode: 'eng', licenseUrl: 'https://ebible.org/eng-kjv/copyright.htm' },
       { id: 'asv', languageCode: 'eng', licenseUrl: 'https://ebible.org/eng-asv/copyright.htm' },
       { id: 'web', languageCode: 'eng', licenseUrl: 'https://ebible.org/eng-web/copyright.htm' },
+      { id: 'bbe', languageCode: 'eng', licenseUrl: 'https://bible-api.com/data/bbe' },
+      { id: 'darby', languageCode: 'eng', licenseUrl: 'https://bible-api.com/data/darby' },
+      { id: 'dra', languageCode: 'eng', licenseUrl: 'https://bible-api.com/data/dra' },
       { id: 'yor', languageCode: 'yor', licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/' },
       { id: 'ibo', languageCode: 'ibo', licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/' },
     ],
@@ -83,6 +87,51 @@ test('English public-domain Bible editions load through translation-scoped route
   assert.deepEqual(JSON.parse(response.body).data, [
     { id: 'GEN', name: 'Genesis' },
     { id: 'MAT', name: 'Matthew' },
+  ])
+})
+
+test('additional public-domain English editions load books, chapters and escaped verses', async (t) => {
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (input) => {
+    const url = new URL(input)
+    requests.push(url.href)
+    if (url.pathname === '/data/bbe/') {
+      return new Response(JSON.stringify({ books: [{ id: 'GEN', name: 'Genesis' }] }), { status: 200 })
+    }
+    if (url.pathname === '/data/darby/GEN') {
+      return new Response(JSON.stringify({
+        chapters: [
+          { book_id: 'GEN', chapter: 1 },
+          { book_id: 'GEN', chapter: 2 },
+        ],
+      }), { status: 200 })
+    }
+    if (url.pathname === '/data/dra/GEN/1') {
+      return new Response(JSON.stringify({
+        verses: [
+          { verse: 1, text: 'It is <safe> & good.' },
+          { verse: 2, text: 'Another verse.' },
+        ],
+      }), { status: 200 })
+    }
+    return new Response('', { status: 404 })
+  })
+
+  assert.deepEqual(await listBibleBooks('bbe'), [{ id: 'GEN', name: 'Genesis' }])
+  assert.deepEqual(await listBibleChapters('darby', 'GEN'), [
+    { id: 'GEN01', number: 1, name: '1' },
+    { id: 'GEN02', number: 2, name: '2' },
+  ])
+
+  const chapter = await getBibleChapter('dra', 'GEN', 'GEN01')
+  assert.equal(chapter.translationName, 'Douay-Rheims 1899 American Edition')
+  assert.equal(chapter.license, 'Public Domain')
+  assert.equal(chapter.sourceUrl, 'https://bible-api.com/data/dra/GEN/1')
+  assert.match(chapter.html, /class="verse" id="V1"><sup>1<\/sup> It is &lt;safe&gt; &amp; good\./)
+  assert.deepEqual(requests, [
+    'https://bible-api.com/data/bbe/',
+    'https://bible-api.com/data/darby/GEN',
+    'https://bible-api.com/data/dra/GEN/1',
   ])
 })
 

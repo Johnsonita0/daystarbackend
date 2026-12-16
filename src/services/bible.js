@@ -34,6 +34,42 @@ const translations = {
     licenseUrl: 'https://ebible.org/eng-web/copyright.htm',
     sourceUrl: 'https://ebible.org/eng-web/',
   },
+  bbe: {
+    id: 'bbe',
+    language: 'English',
+    languageCode: 'eng',
+    name: 'Bible in Basic English',
+    abbreviation: 'BBE',
+    copyright: 'Public Domain',
+    license: 'Public Domain',
+    licenseUrl: 'https://bible-api.com/data/bbe',
+    sourceUrl: 'https://bible-api.com/data/bbe/',
+    apiTranslationId: 'bbe',
+  },
+  darby: {
+    id: 'darby',
+    language: 'English',
+    languageCode: 'eng',
+    name: 'Darby Bible',
+    abbreviation: 'DAR',
+    copyright: 'Public Domain',
+    license: 'Public Domain',
+    licenseUrl: 'https://bible-api.com/data/darby',
+    sourceUrl: 'https://bible-api.com/data/darby/',
+    apiTranslationId: 'darby',
+  },
+  dra: {
+    id: 'dra',
+    language: 'English',
+    languageCode: 'eng',
+    name: 'Douay-Rheims 1899 American Edition',
+    abbreviation: 'DRA',
+    copyright: 'Public Domain',
+    license: 'Public Domain',
+    licenseUrl: 'https://bible-api.com/data/dra',
+    sourceUrl: 'https://bible-api.com/data/dra/',
+    apiTranslationId: 'dra',
+  },
   yor: {
     id: 'yor',
     language: 'Yoruba',
@@ -85,6 +121,48 @@ function cleanText(value) {
   return decodeHtmlEntities(value.replace(/<[^>]*>/g, '').trim())
 }
 
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[character])
+}
+
+async function fetchBibleApiData(translation, path) {
+  let response
+  try {
+    response = await fetchWithTimeout(new URL(path, translation.sourceUrl), {
+      headers: { accept: 'application/json' },
+    })
+  } catch (error) {
+    if (error instanceof HttpError) throw error
+    console.error('Bible API request failed:', error)
+    throw new HttpError(502, 'The Bible source is temporarily unavailable.')
+  }
+
+  if (response.status === 404) throw new HttpError(404, 'That Bible book or chapter was not found.')
+  if (!response.ok) {
+    console.error('Bible API request failed with status:', response.status)
+    throw new HttpError(502, 'The Bible source is temporarily unavailable.')
+  }
+
+  let data
+  try {
+    const body = await response.text()
+    if (body.length > 500_000) throw new Error('Bible API response is too large.')
+    data = JSON.parse(body)
+  } catch {
+    throw new HttpError(502, 'The Bible source returned an invalid response.')
+  }
+  if (!data || typeof data !== 'object') {
+    throw new HttpError(502, 'The Bible source returned an invalid response.')
+  }
+  return data
+}
+
 async function fetchTranslationPage(translationId, filename) {
   const translation = getTranslation(translationId)
   if (filename !== 'index.htm' && !/^[A-Z0-9]+\.htm$/.test(filename)) {
@@ -120,6 +198,19 @@ export function listBibleTranslations() {
 }
 
 export async function listBibleBooks(translationId) {
+  const translation = getTranslation(translationId)
+  if (translation.apiTranslationId) {
+    const data = await fetchBibleApiData(translation, '')
+    if (!Array.isArray(data.books)) {
+      throw new HttpError(502, 'The Bible source returned no books.')
+    }
+    const books = data.books
+      .filter((book) => /^[A-Z0-9]{2,4}$/.test(book.id) && typeof book.name === 'string')
+      .map(({ id, name }) => ({ id, name }))
+    if (!books.length) throw new HttpError(502, 'The Bible source returned no books.')
+    return books
+  }
+
   const html = await fetchTranslationPage(translationId, 'index.htm')
   const books = []
   const links = html.matchAll(/<li>\s*<a\b[^>]*href=['"]([A-Z0-9]+)\.htm['"][^>]*>([\s\S]*?)<\/a>\s*<\/li>/gi)
@@ -137,6 +228,23 @@ export async function listBibleBooks(translationId) {
 export async function listBibleChapters(translationId, bookId) {
   if (typeof bookId !== 'string' || !/^[A-Z0-9]{2,4}$/.test(bookId)) {
     throw new HttpError(400, 'Choose a valid Bible book.')
+  }
+
+  const translation = getTranslation(translationId)
+  if (translation.apiTranslationId) {
+    const data = await fetchBibleApiData(translation, bookId)
+    if (!Array.isArray(data.chapters)) {
+      throw new HttpError(502, 'The Bible source returned no chapters.')
+    }
+    const chapters = data.chapters
+      .filter((chapter) => chapter.book_id === bookId && Number.isInteger(chapter.chapter) && chapter.chapter > 0)
+      .map(({ chapter }) => ({
+        id: `${bookId}${String(chapter).padStart(2, '0')}`,
+        number: chapter,
+        name: String(chapter),
+      }))
+    if (!chapters.length) throw new HttpError(404, 'No chapters were found for that Bible book.')
+    return chapters
   }
 
   const html = await fetchTranslationPage(translationId, `${bookId}.htm`)
@@ -171,6 +279,30 @@ export async function getBibleChapter(translationId, bookId, chapterId) {
   }
 
   const translation = getTranslation(translationId)
+  if (translation.apiTranslationId) {
+    const chapterNumber = Number(match[2])
+    const data = await fetchBibleApiData(translation, `${bookId}/${chapterNumber}`)
+    if (!Array.isArray(data.verses) || !data.verses.length) {
+      throw new HttpError(502, 'The Bible source returned no verses.')
+    }
+    const verses = data.verses
+      .filter((verse) => Number.isInteger(verse.verse) && verse.verse > 0 && typeof verse.text === 'string')
+      .map((verse) => `<p><span class="verse" id="V${verse.verse}"><sup>${verse.verse}</sup> ${escapeHtml(verse.text)}</span></p>`)
+      .join('')
+    if (!verses) throw new HttpError(502, 'The Bible source returned no verses.')
+    return {
+      id: chapterId,
+      bookId,
+      number: chapterNumber,
+      html: `<html><body><div class="main">${verses}</div></body></html>`,
+      copyright: translation.copyright,
+      license: translation.license,
+      licenseUrl: translation.licenseUrl,
+      sourceUrl: `${translation.sourceUrl}${bookId}/${chapterNumber}`,
+      translationName: translation.name,
+    }
+  }
+
   const html = await fetchTranslationPage(translationId, `${chapterId}.htm`)
   return {
     id: chapterId,
