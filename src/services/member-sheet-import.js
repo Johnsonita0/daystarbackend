@@ -1,0 +1,295 @@
+import { randomBytes } from 'node:crypto'
+import { HttpError } from '../utils/http.js'
+import {
+  supabaseAuthAdminRequest,
+  supabaseRestRequest,
+} from './supabase.js'
+
+const SHEET_ID = '1R4hnjUwPwkQBgdJ6_Kr5W9eShKLRVnu7Le-gQqn6M6M'
+const SHEET_GID = '1090477333'
+
+const departmentMap = new Map([
+  ['Choir', 'Choir & Music'],
+  ['Ushering', 'Ushering'],
+  ['Children/Teens', 'Sunday School & Children'],
+  ['Media/Tech', 'Media & Technical'],
+  ['Welfare/Outreach/Counselling', 'Welfare'],
+  ['Protocol/RV', 'Protocol'],
+  ['Prayer', 'Prayer'],
+  ['Evangelism', 'Evangelism'],
+  ['Sunday School', 'Sunday School & Children'],
+  ['Sanitation', 'Facilities & Sanctuary'],
+])
+
+function parseCsvRows(text) {
+  const rows = []
+  let fields = []
+  let field = ''
+  let quoted = false
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index]
+    if (char === '"') {
+      if (quoted && text[index + 1] === '"') {
+        field += '"'
+        index += 1
+      } else {
+        quoted = !quoted
+      }
+    } else if (char === ',' && !quoted) {
+      fields.push(field)
+      field = ''
+    } else if ((char === '\n' || char === '\r') && !quoted) {
+      if (char === '\r' && text[index + 1] === '\n') index += 1
+      fields.push(field)
+      field = ''
+      if (fields.some((value) => value.trim())) rows.push(fields)
+      fields = []
+    } else {
+      field += char
+    }
+  }
+  fields.push(field)
+  if (fields.some((value) => value.trim())) rows.push(fields)
+  return rows
+}
+
+function normalizedHeader(value) {
+  return String(value || '').replace(/^\uFEFF/, '').toLowerCase().replace(/[^a-z0-9]/g, '')
+}
+
+function findHeader(headers, matches) {
+  return headers.findIndex((header) => matches.some((match) => header.includes(match)))
+}
+
+function normalizePhone(value) {
+  const digits = String(value || '').replace(/[^0-9]/g, '')
+  if (/^0\d{10}$/.test(digits)) return `+234${digits.slice(1)}`
+  if (/^234\d{10}$/.test(digits)) return `+${digits}`
+  if (/^\d{10}$/.test(digits)) return `+234${digits}`
+  return ''
+}
+
+function normalizeEmail(value) {
+  const email = String(value || '').trim().toLower()
+  if (!email || ['none', 'n/a', 'na'].includes(email) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return ''
+  return email
+}
+
+function normalizeBirthDate(value) {
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return value.toISOString().slice(0, 10)
+  }
+  const text = String(value || '').trim()
+  const slashParts = text.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/)
+  if (slashParts) {
+    const month = Number(slashParts[1])
+    const day = Number(slashParts[2])
+    const year = Number(slashParts[3])
+    if (year >= 1940 && year <= 2008 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+    }
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text
+  return null
+}
+
+async function readJson(response, message) {
+  if (!response.ok) {
+    console.error(message, response.status, await response.text())
+    throw new HttpError(502, message)
+  }
+  return response.json()
+}
+
+async function responseJson(response, message) {
+  try {
+    return await response.json()
+  } catch {
+    throw new HttpError(502, message)
+  }
+}
+
+function createTemporaryPassword() {
+  return randomBytes(12).toString('base64url')
+}
+
+export async function importGoogleSheetMembers({ dryRun = false } = {}) {
+  const sheetUrl = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&gid=${SHEET_GID}`
+  const sheetResponse = await fetch(sheetUrl)
+  if (!sheetResponse.ok) throw new HttpError(502, 'The Google member sheet could not be downloaded.')
+  const csv = await sheetResponse.text()
+  const rows = parseCsvRows(csv)
+  if (rows.length < 2) throw new HttpError(400, 'The Google member sheet contains no member rows.')
+
+  const headers = rows[0].map(normalizedHeader)
+  const nameIndex = findHeader(headers, ['fullname', 'name'])
+  const roleIndex = findHeader(headers, ['role/status', 'rolestatus'])
+  const phoneIndex = findHeader(headers, ['smsphonenumber'])
+  const emailIndex = findHeader(headers, ['emailaddress'])
+  const birthIndex = findHeader(headers, ['dateofbirth'])
+  const departmentIndex = findHeader(headers, ['department/ministry', 'departmentministry'])
+
+  if (nameIndex < 0 || phoneIndex < 0) {
+    throw new HttpError(400, 'The Google member sheet does not contain the required name and phone columns.')
+  }
+
+  const records = []
+  for (const fields of rows.slice(1)) {
+    const name = String(fields[nameIndex] || '').trim()
+    const phone = normalizePhone(fields[phoneIndex])
+    if (!name || !phone) continue
+    const sourceRole = String(roleIndex >= 0 ? fields[roleIndex] || '' : '')
+    const role = /minister|pastor|church worker|worker/i.test(sourceRole) ? 'worker' : 'member'
+    const departments = departmentIndex >= 0
+      ? [...new Set(String(fields[departmentIndex] || '').split(',').map((value) => value.trim()).filter(Boolean).map((value) => departmentMap.get(value)).filter(Boolean))]
+      : []
+    records.push({
+      name,
+      phone,
+      email: normalizeEmail(emailIndex >= 0 ? fields[emailIndex] : ''),
+      role,
+      birthDate: normalizeBirthDate(birthIndex >= 0 ? fields[birthIndex] : ''),
+      departments,
+    })
+  }
+
+  if (!records.length) throw new HttpError(400, 'The Google member sheet has no valid name and phone records.')
+
+  const adminResponse = await supabaseRestRequest('user_profiles', {
+    query: { select: 'id', role: 'eq.admin', status: 'eq.active', limit: '1' },
+  })
+  const admins = await readJson(adminResponse, 'The active administrator could not be loaded.')
+  if (!admins[0]) throw new HttpError(503, 'An active administrator is required to import members.')
+
+  const departmentResponse = await supabaseRestRequest('departments', {
+    query: { select: 'id,name', order: 'name.asc' },
+  })
+  const departmentRows = await readJson(departmentResponse, 'Departments could not be loaded.')
+  const departmentByName = new Map(departmentRows.map((department) => [department.name.toLowerCase(), department]))
+
+  const report = []
+  for (const record of records) {
+    if (!dryRun) {
+      for (const departmentName of record.departments) {
+        if (!departmentByName.has(departmentName.toLowerCase())) {
+          const createResponse = await supabaseRestRequest('departments', {
+            method: 'POST',
+            body: {
+              name: departmentName,
+              description: `${departmentName} ministry coordination.`,
+              created_by: admins[0].id,
+              menu_items: [],
+            },
+            prefer: 'return=representation',
+          })
+          const created = await readJson(createResponse, `The ${departmentName} department could not be created.`)
+          if (created[0]) departmentByName.set(departmentName.toLowerCase(), created[0])
+        }
+      }
+    }
+
+    let existing = []
+    if (record.email) {
+      const emailResponse = await supabaseRestRequest('user_profiles', {
+        query: { select: 'id,display_name,email,phone,role,status', email: `eq.${record.email}`, limit: '1' },
+      })
+      existing = await readJson(emailResponse, 'Existing member profiles could not be checked.')
+    }
+    if (!existing[0]) {
+      const phoneResponse = await supabaseRestRequest('user_profiles', {
+        query: { select: 'id,display_name,email,phone,role,status', phone: `eq.${record.phone}`, limit: '1' },
+      })
+      existing = await readJson(phoneResponse, 'Existing member profiles could not be checked.')
+    }
+
+    if (existing[0]) {
+      if (!dryRun) {
+        await supabaseRestRequest('user_profiles', {
+          method: 'PATCH',
+          query: { id: `eq.${existing[0].id}` },
+          body: {
+            role: record.role,
+            status: 'active',
+            ...(record.birthDate ? { birth_date: record.birthDate } : {}),
+          },
+        })
+        for (const departmentName of record.departments) {
+          const department = departmentByName.get(departmentName.toLowerCase())
+          if (!department) continue
+          await supabaseRestRequest('department_memberships', {
+            method: 'POST',
+            body: { department_id: department.id, profile_id: existing[0].id, position: 'member' },
+            prefer: 'resolution=merge-duplicates,return=representation',
+          })
+        }
+      }
+      report.push({ name: record.name, status: 'existing', email: record.email, phone: record.phone, departments: record.departments })
+      continue
+    }
+
+    if (dryRun) {
+      report.push({ name: record.name, status: 'would_create', role: record.role, departments: record.departments })
+      continue
+    }
+
+    const password = createTemporaryPassword()
+    const createResponse = await supabaseAuthAdminRequest('users', {
+      method: 'POST',
+      body: {
+        ...(record.email ? { email: record.email, email_confirm: true } : {}),
+        phone: record.phone,
+        phone_confirm: true,
+        password,
+        user_metadata: { display_name: record.name, full_name: record.name },
+      },
+    })
+    const authData = await responseJson(createResponse, `The account for ${record.name} could not be created.`)
+    const authUser = authData.user || authData
+    if (!authUser.id) throw new HttpError(502, `Supabase returned no account ID for ${record.name}.`)
+
+    await supabaseRestRequest('user_profiles', {
+      method: 'PATCH',
+      query: { id: `eq.${authUser.id}` },
+      body: {
+        display_name: record.name,
+        email: record.email || null,
+        phone: record.phone,
+        role: record.role,
+        status: 'active',
+        must_change_password: true,
+        ...(record.birthDate ? { birth_date: record.birthDate } : {}),
+      },
+      prefer: 'return=representation',
+    })
+
+    for (const departmentName of record.departments) {
+      const department = departmentByName.get(departmentName.toLowerCase())
+      if (!department) continue
+      await supabaseRestRequest('department_memberships', {
+        method: 'POST',
+        body: { department_id: department.id, profile_id: authUser.id, position: 'member' },
+        prefer: 'resolution=merge-duplicates,return=representation',
+      })
+    }
+
+    report.push({
+      name: record.name,
+      status: 'created',
+      role: record.role,
+      email: record.email,
+      phone: record.phone,
+      departments: record.departments,
+      temporaryPassword: password,
+    })
+  }
+
+  return {
+    sourceUrl: sheetUrl,
+    total: records.length,
+    dryRun,
+    createdCount: report.filter((item) => item.status === 'created').length,
+    existingCount: report.filter((item) => item.status === 'existing').length,
+    wouldCreateCount: report.filter((item) => item.status === 'would_create').length,
+    report,
+  }
+}

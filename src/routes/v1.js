@@ -133,6 +133,7 @@ import {
   getOfferingSetupStatus,
 } from '../services/offering.js'
 import { getPublicRealtimeConfig } from '../services/supabase.js'
+import { importGoogleSheetMembers } from '../services/member-sheet-import.js'
 import {
   getPushConfiguration,
   removePushSubscription,
@@ -979,6 +980,15 @@ export async function handleV1Route(request, response, requestUrl) {
     await requireRole(request, 'admin')
     sendJson(response, 200, {
       data: await importAdminMembers(await readJsonBody(request, 128 * 1024)),
+    })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/admin/members/import-google-sheet' && request.method === 'POST') {
+    await requireRole(request, 'admin')
+    const body = await readJsonBody(request, 16 * 1024)
+    sendJson(response, 200, {
+      data: await importGoogleSheetMembers({ dryRun: body.dryRun === true }),
     })
     return
   }
