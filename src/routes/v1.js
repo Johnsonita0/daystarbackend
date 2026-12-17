@@ -873,7 +873,8 @@ export async function handleV1Route(request, response, requestUrl) {
 
   if (requestUrl.pathname === '/api/v1/admin/dashboard' && request.method === 'GET') {
     await requireRole(request, 'admin')
-    sendJson(response, 200, { data: await getAdminDashboard() })
+    const period = requestUrl.searchParams.get('period') || 'month'
+    sendJson(response, 200, { data: await getAdminDashboard(period) })
     return
   }
 

@@ -46,15 +46,19 @@ async function getPendingBusinessAds() {
   return { count: Number(total), adverts }
 }
 
-export async function getAdminDashboard() {
+export async function getAdminDashboard(period = 'month') {
   const now = new Date()
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString()
+  const periodStart = period === 'week'
+    ? new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7)).toISOString()
+    : period === 'year'
+      ? new Date(now.getFullYear(), 0, 1).toISOString()
+      : new Date(now.getFullYear(), now.getMonth(), 1).toISOString()
   const [members, workers, pendingBusinessAds, departments, newMembers] = await Promise.all([
     getCount('user_profiles', { role: 'eq.member', status: 'eq.active' }),
     getCount('user_profiles', { role: 'eq.worker', status: 'eq.active' }),
     getPendingBusinessAds(),
     getCount('departments', {}),
-    getCount('user_profiles', { role: 'in.(member,worker)', status: 'eq.active', created_at: `gte.${monthStart}` }),
+    getCount('user_profiles', { role: 'in.(member,worker)', status: 'eq.active', created_at: `gte.${periodStart}` }),
   ])
 
   return {
