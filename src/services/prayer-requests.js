@@ -147,28 +147,11 @@ export async function listPrayerRequests(user) {
   return { requests: rows.map(mapRequest), canManage: access.canManage }
 }
 
-async function getPrayerRequest(requestId) {
-  const response = await supabaseRestRequest(`prayer_requests?id=eq.${encodeURIComponent(requestId)}&limit=1`, {
-    query: {
-      select: 'id,profile_id,department_id,request,is_anonymous,status,prayer_note,prayed_by,prayed_at,created_at,updated_at',
-    },
-  })
-  const rows = await readRows(response, 'The prayer request could not be loaded.')
-  return rows[0] || null
-}
-
 export async function updatePrayerRequest(requestId, actor, body) {
   const access = await getPrayerDepartmentAccess(actor)
-  const existing = await getPrayerRequest(requestId)
-  if (!existing) throw new HttpError(404, 'Prayer request not found.')
-
-  const isOwner = existing.profile_id === actor.id
-  if (!isOwner && !access.canManage) {
-    throw new HttpError(403, 'You do not have permission to update this prayer request.')
-  }
 
   const update = { updated_at: new Date().toISOString() }
-  if (isOwner && body?.request !== undefined) {
+  if (body?.request !== undefined) {
     const request = String(body.request || '').trim()
     if (request.length < 3) throw new HttpError(400, 'Write at least 3 characters for your prayer request.')
     if (request.length > 2000) throw new HttpError(400, 'Prayer requests must be 2000 characters or fewer.')
@@ -189,27 +172,28 @@ export async function updatePrayerRequest(requestId, actor, body) {
     }
   }
 
-  const response = await supabaseRestRequest(`prayer_requests?id=eq.${encodeURIComponent(requestId)}`, {
+  const query = { id: `eq.${requestId}` }
+  if (!access.canManage) query.profile_id = `eq.${actor.id}`
+
+  const response = await supabaseRestRequest('prayer_requests', {
     method: 'PATCH',
+    query,
     headers: { prefer: 'return=representation' },
     body: update,
   })
   const rows = await readRows(response, 'The prayer request could not be updated.')
   if (!rows.length) throw new HttpError(404, 'Prayer request not found.')
-  return { ...mapRequest(rows[0]), profile: existing.profile }
+  return mapRequest(rows[0])
 }
 
 export async function deletePrayerRequest(requestId, actor) {
   const access = await getPrayerDepartmentAccess(actor)
-  const existing = await getPrayerRequest(requestId)
-  if (!existing) throw new HttpError(404, 'Prayer request not found.')
+  const query = { id: `eq.${requestId}` }
+  if (!access.canManage) query.profile_id = `eq.${actor.id}`
 
-  if (existing.profile_id !== actor.id && !access.canManage) {
-    throw new HttpError(403, 'You do not have permission to delete this prayer request.')
-  }
-
-  const response = await supabaseRestRequest(`prayer_requests?id=eq.${encodeURIComponent(requestId)}`, {
+  const response = await supabaseRestRequest('prayer_requests', {
     method: 'DELETE',
+    query,
     headers: { prefer: 'return=minimal' },
   })
   if (!response.ok) throw new HttpError(502, 'The prayer request could not be deleted.')
