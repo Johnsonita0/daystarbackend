@@ -4,6 +4,7 @@ import {
   supabaseAuthAdminRequest,
   supabaseRestRequest,
 } from './supabase.js'
+import { sendMemberWelcomeEmail } from './transactional-email.js'
 
 const SHEET_ID = '1R4hnjUwPwkQBgdJ6_Kr5W9eShKLRVnu7Le-gQqn6M6M'
 const SHEET_GID = '1090477333'
@@ -367,6 +368,7 @@ export async function importGoogleSheetMembers({ dryRun = false } = {}) {
         role: record.role,
         status: 'active',
         must_change_password: true,
+        sms_opt_in: true,
         ...(record.birthDate ? { birth_date: record.birthDate } : {}),
         ...(record.passportPhotoUrl ? { avatar_url: record.passportPhotoUrl } : {}),
       },
@@ -384,6 +386,21 @@ export async function importGoogleSheetMembers({ dryRun = false } = {}) {
     }
     await saveMemberFormSubmission(authUser.id, record)
 
+    let emailNotification = { sent: false, reason: 'email_not_available' }
+    if (record.email) {
+      try {
+        emailNotification = await sendMemberWelcomeEmail({
+          email: record.email,
+          displayName: record.name,
+          loginIdentifier: record.email || record.phone,
+          temporaryPassword: password,
+        })
+      } catch (error) {
+        console.error(`Welcome email failed for ${record.name}:`, error.message)
+        emailNotification = { sent: false, reason: 'delivery_failed' }
+      }
+    }
+
     report.push({
       name: record.name,
       status: 'created',
@@ -392,6 +409,7 @@ export async function importGoogleSheetMembers({ dryRun = false } = {}) {
       phone: record.phone,
       departments: record.departments,
       temporaryPassword: password,
+      emailNotification,
     })
   }
 
@@ -404,4 +422,40 @@ export async function importGoogleSheetMembers({ dryRun = false } = {}) {
     wouldCreateCount: report.filter((item) => item.status === 'would_create').length,
     report,
   }
+}
+
+export async function sendImportedMemberWelcomeEmails(records) {
+  if (!Array.isArray(records) || records.length === 0) {
+    throw new HttpError(400, 'Choose at least one imported member.')
+  }
+  if (records.length > 50) {
+    throw new HttpError(400, 'No more than 50 welcome emails can be sent at a time.')
+  }
+
+  const report = []
+  for (const record of records) {
+    const name = String(record?.name || '').trim()
+    const email = String(record?.email || '').trim().toLowerCase()
+    const temporaryPassword = String(record?.temporaryPassword || '')
+    if (!name || !email || !temporaryPassword) {
+      report.push({ name: name || 'Unknown member', status: 'failed', reason: 'missing_credentials' })
+      continue
+    }
+    try {
+      const result = await sendMemberWelcomeEmail({
+        email,
+        displayName: name,
+        loginIdentifier: email,
+        temporaryPassword,
+      })
+      report.push({
+        name,
+        status: result.sent ? 'sent' : 'failed',
+        reason: result.reason || '',
+      })
+    } catch (error) {
+      report.push({ name, status: 'failed', reason: error.message })
+    }
+  }
+  return { attempted: report.length, sent: report.filter((item) => item.status === 'sent').length, report }
 }

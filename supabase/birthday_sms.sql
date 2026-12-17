@@ -1,7 +1,10 @@
 begin;
 
 alter table main.user_profiles
-  add column if not exists sms_opt_in boolean not null default false;
+  add column if not exists sms_opt_in boolean not null default true;
+
+alter table main.user_profiles
+  alter column sms_opt_in set default true;
 
 create index if not exists user_profiles_sms_birthdays_idx
   on main.user_profiles (birth_date, role)

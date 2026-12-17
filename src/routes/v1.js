@@ -132,8 +132,8 @@ import {
   updateOfferingAccount,
   getOfferingSetupStatus,
 } from '../services/offering.js'
-import { getPublicRealtimeConfig } from '../services/supabase.js'
-import { importGoogleSheetMembers } from '../services/member-sheet-import.js'
+import { getPublicRealtimeConfig, getSupabaseConfig } from '../services/supabase.js'
+import { importGoogleSheetMembers, sendImportedMemberWelcomeEmails } from '../services/member-sheet-import.js'
 import {
   getPushConfiguration,
   removePushSubscription,
@@ -989,6 +989,19 @@ export async function handleV1Route(request, response, requestUrl) {
     const body = await readJsonBody(request, 16 * 1024)
     sendJson(response, 200, {
       data: await importGoogleSheetMembers({ dryRun: body.dryRun === true }),
+    })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/admin/members/send-welcome-credentials' && request.method === 'POST') {
+    const authorization = request.headers.authorization || ''
+    const { serviceRoleKey } = getSupabaseConfig()
+    if (authorization !== `Bearer ${serviceRoleKey}`) {
+      throw new HttpError(403, 'The welcome credential request is not authorized.')
+    }
+    const body = await readJsonBody(request, 128 * 1024)
+    sendJson(response, 200, {
+      data: await sendImportedMemberWelcomeEmails(body.records),
     })
     return
   }

@@ -122,3 +122,22 @@ export async function sendPasswordChangedNotification(user) {
     ],
   })
 }
+
+export async function sendMemberWelcomeEmail(member) {
+  if (!member.email) return { sent: false, reason: 'email_not_available' }
+  return sendChurchEmail({
+    to: member.email,
+    subject: 'Welcome to RCCG Daystar Parish',
+    preheader: `Welcome to the Daystar family, ${member.displayName || 'Daystar member'}.`,
+    title: 'Welcome to the Daystar family',
+    paragraphs: [
+      `Hello ${member.displayName || 'Daystar member'},`,
+      'Your RCCG Daystar Parish account has been created.',
+      `Sign-in name: ${member.loginIdentifier}`,
+      `Temporary password: ${member.temporaryPassword}`,
+      'Please sign in and change your password immediately.',
+    ],
+    buttonUrl: `${getParishBrand().siteUrl}/app/signin`,
+    buttonLabel: 'Sign in to Daystar Connect',
+  })
+}
