@@ -12,6 +12,9 @@ async function readRows(response, message) {
     if (responseError?.code === '42P01') {
       throw new HttpError(503, 'Prayer requests are not set up yet. Apply the prayer requests database migration.')
     }
+    if (responseError?.code === '42501' || response.status === 403) {
+      throw new HttpError(503, 'Prayer request database access is not configured. Apply the latest prayer requests migration.')
+    }
     console.error('Prayer requests request failed with status:', response.status)
     throw new HttpError(502, message)
   }

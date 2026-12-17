@@ -22,7 +22,8 @@ create index if not exists prayer_requests_status_created_idx
 alter table main.prayer_requests enable row level security;
 revoke all on table main.prayer_requests
   from public, anon, authenticated, service_role;
-grant all on table main.prayer_requests to service_role;
+grant usage on schema main to service_role;
+grant select, insert, update, delete on table main.prayer_requests to service_role;
 
 notify pgrst, 'reload schema';
 
