@@ -45,7 +45,7 @@ begin
     update main.prayer_requests
     set department_id = prayer_department_id
     where department_id is null;
-  end;
+  end if;
 end;
 $$;
 
