@@ -152,6 +152,7 @@ import {
 } from '../services/notifications.js'
 import {
   createPrayerRequest,
+  deletePrayerRequest,
   listPrayerRequests,
   updatePrayerRequest,
 } from '../services/prayer-requests.js'
@@ -174,6 +175,11 @@ export async function handleV1Route(request, response, requestUrl) {
   if (prayerRequest && request.method === 'PATCH') {
     const user = await requireAuthenticatedUser(request)
     sendJson(response, 200, { data: await updatePrayerRequest(prayerRequest[1], user, await readJsonBody(request)) })
+    return
+  }
+  if (prayerRequest && request.method === 'DELETE') {
+    const user = await requireAuthenticatedUser(request)
+    sendJson(response, 200, { data: await deletePrayerRequest(prayerRequest[1], user) })
     return
   }
 

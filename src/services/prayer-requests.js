@@ -37,6 +37,8 @@ async function readRows(response, message) {
 function mapRequest(row) {
   return {
     id: row.id,
+    profileId: row.profile_id,
+    departmentId: row.department_id,
     request: row.request,
     isAnonymous: row.is_anonymous,
     status: row.status,
@@ -142,26 +144,49 @@ export async function listPrayerRequests(user) {
 
   const response = await supabaseRestRequest('prayer_requests', { query })
   const rows = await readRows(response, 'Prayer requests could not be loaded.')
-  return rows.map(mapRequest)
+  return { requests: rows.map(mapRequest), canManage: access.canManage }
+}
+
+async function getPrayerRequest(requestId) {
+  const response = await supabaseRestRequest(`prayer_requests?id=eq.${encodeURIComponent(requestId)}&limit=1`, {
+    query: {
+      select: 'id,profile_id,department_id,request,is_anonymous,status,prayer_note,prayed_by,prayed_at,created_at,updated_at',
+    },
+  })
+  const rows = await readRows(response, 'The prayer request could not be loaded.')
+  return rows[0] || null
 }
 
 export async function updatePrayerRequest(requestId, actor, body) {
-  const canManage = await canManagePrayerRequests(actor)
-  if (!canManage) throw new HttpError(403, 'Prayer request management access is required.')
+  const access = await getPrayerDepartmentAccess(actor)
+  const existing = await getPrayerRequest(requestId)
+  if (!existing) throw new HttpError(404, 'Prayer request not found.')
 
-  const status = String(body?.status || '')
-  if (!['pending', 'prayed', 'closed'].includes(status)) {
-    throw new HttpError(400, 'Choose a valid prayer request status.')
+  const isOwner = existing.profile_id === actor.id
+  if (!isOwner && !access.canManage) {
+    throw new HttpError(403, 'You do not have permission to update this prayer request.')
   }
 
-  const update = {
-    status,
-    prayer_note: String(body?.prayerNote || '').trim().slice(0, 1000),
-    updated_at: new Date().toISOString(),
+  const update = { updated_at: new Date().toISOString() }
+  if (isOwner && body?.request !== undefined) {
+    const request = String(body.request || '').trim()
+    if (request.length < 3) throw new HttpError(400, 'Write at least 3 characters for your prayer request.')
+    if (request.length > 2000) throw new HttpError(400, 'Prayer requests must be 2000 characters or fewer.')
+    update.request = request
+    if (body?.isAnonymous !== undefined) update.is_anonymous = body.isAnonymous === true
   }
-  if (status === 'prayed') {
-    update.prayed_by = actor.id
-    update.prayed_at = new Date().toISOString()
+
+  if (access.canManage && body?.status !== undefined) {
+    const status = String(body.status || '')
+    if (!['pending', 'prayed', 'closed'].includes(status)) {
+      throw new HttpError(400, 'Choose a valid prayer request status.')
+    }
+    update.status = status
+    update.prayer_note = String(body?.prayerNote || '').trim().slice(0, 1000)
+    if (status === 'prayed') {
+      update.prayed_by = actor.id
+      update.prayed_at = new Date().toISOString()
+    }
   }
 
   const response = await supabaseRestRequest(`prayer_requests?id=eq.${encodeURIComponent(requestId)}`, {
@@ -171,5 +196,22 @@ export async function updatePrayerRequest(requestId, actor, body) {
   })
   const rows = await readRows(response, 'The prayer request could not be updated.')
   if (!rows.length) throw new HttpError(404, 'Prayer request not found.')
-  return mapRequest(rows[0])
+  return { ...mapRequest(rows[0]), profile: existing.profile }
+}
+
+export async function deletePrayerRequest(requestId, actor) {
+  const access = await getPrayerDepartmentAccess(actor)
+  const existing = await getPrayerRequest(requestId)
+  if (!existing) throw new HttpError(404, 'Prayer request not found.')
+
+  if (existing.profile_id !== actor.id && !access.canManage) {
+    throw new HttpError(403, 'You do not have permission to delete this prayer request.')
+  }
+
+  const response = await supabaseRestRequest(`prayer_requests?id=eq.${encodeURIComponent(requestId)}`, {
+    method: 'DELETE',
+    headers: { prefer: 'return=minimal' },
+  })
+  if (!response.ok) throw new HttpError(502, 'The prayer request could not be deleted.')
+  return { deleted: true }
 }
