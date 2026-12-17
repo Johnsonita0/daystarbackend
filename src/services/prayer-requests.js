@@ -46,11 +46,18 @@ export async function createPrayerRequest(profileId, body) {
   if (request.length < 3) throw new HttpError(400, 'Write at least 3 characters for your prayer request.')
   if (request.length > 2000) throw new HttpError(400, 'Prayer requests must be 2000 characters or fewer.')
 
+  const departmentResponse = await supabaseRestRequest('departments', {
+    query: { select: 'id', name: 'ilike.Prayer', limit: '1' },
+  })
+  const departments = await readRows(departmentResponse, 'The Prayer department could not be found.')
+  if (!departments.length) throw new HttpError(503, 'The Prayer department is not set up yet.')
+
   const response = await supabaseRestRequest('prayer_requests', {
     method: 'POST',
     headers: { prefer: 'return=representation' },
     body: [{
       profile_id: profileId,
+      department_id: departments[0].id,
       request,
       is_anonymous: body?.isAnonymous === true,
     }],
@@ -59,29 +66,39 @@ export async function createPrayerRequest(profileId, body) {
   return mapRequest(rows[0])
 }
 
-export async function canManagePrayerRequests(user) {
-  if (user.role === 'admin') return true
-  if (user.role !== 'worker') return false
+export async function getPrayerDepartmentAccess(user) {
+  if (user.role === 'admin') return { canManage: true, departmentId: null }
+  if (!['member', 'worker'].includes(user.role)) return { canManage: false, departmentId: null }
 
   const response = await supabaseRestRequest('department_memberships', {
     query: {
-      select: 'position,department:departments(name)',
+      select: 'position,department:departments(id,name)',
       profile_id: `eq.${user.id}`,
-      position: 'eq.head',
       limit: '100',
     },
   })
   const rows = await readRows(response, 'Prayer request access could not be checked.')
-  return rows.some((row) => String(row.department?.name || '').toLowerCase() === 'prayer')
+  const membership = rows.find((row) => String(row.department?.name || '').toLowerCase() === 'prayer')
+  if (!membership) return { canManage: false, departmentId: null }
+  return {
+    canManage: ['head', 'executive', 'member'].includes(membership.position),
+    departmentId: membership.department.id,
+  }
+}
+
+export async function canManagePrayerRequests(user) {
+  const access = await getPrayerDepartmentAccess(user)
+  return access.canManage
 }
 
 export async function listPrayerRequests(user) {
-  const canManage = await canManagePrayerRequests(user)
+  const access = await getPrayerDepartmentAccess(user)
   const query = {
     select: 'id,profile_id,request,is_anonymous,status,prayer_note,prayed_by,prayed_at,created_at,updated_at,profile:user_profiles!prayer_requests_profile_id_fkey(id,display_name,avatar_url)',
     order: 'created_at.desc',
   }
-  if (!canManage) query.profile_id = `eq.${user.id}`
+  if (!access.canManage) query.profile_id = `eq.${user.id}`
+  if (access.departmentId) query.department_id = `eq.${access.departmentId}`
 
   const response = await supabaseRestRequest('prayer_requests', { query })
   const rows = await readRows(response, 'Prayer requests could not be loaded.')
