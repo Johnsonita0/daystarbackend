@@ -138,6 +138,7 @@ import {
   getPushConfiguration,
   removePushSubscription,
   savePushSubscription,
+  dispatchPushNotification,
 } from '../services/push-notifications.js'
 import {
   listNotifications,
@@ -200,6 +201,21 @@ export async function handleV1Route(request, response, requestUrl) {
       return
     }
     throw new HttpError(405, 'This device notification request method is not supported.')
+  }
+
+  if (requestUrl.pathname === '/api/v1/push/test' && request.method === 'POST') {
+    const user = await requireAuthenticatedUser(request)
+    if (user.mustChangePassword) {
+      throw new HttpError(403, 'Set your password before testing device notifications.')
+    }
+    const result = await dispatchPushNotification([user.id], {
+      title: 'Daystar notifications are working',
+      body: 'This test notification reached this device.',
+      url: user.role === 'admin' ? '/admin/' : user.role === 'worker' ? '/app/workers/' : '/app/',
+      tag: 'daystar-test',
+    })
+    sendJson(response, 200, { data: result })
+    return
   }
 
   if (requestUrl.pathname === '/api/v1/realtime/config' && request.method === 'GET') {

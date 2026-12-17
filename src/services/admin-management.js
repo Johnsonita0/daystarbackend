@@ -26,6 +26,7 @@ import { createPasswordSetupLink } from './password-setup.js'
 import { dispatchPushNotification, dispatchPushNotificationToAll } from './push-notifications.js'
 import { validateNewPassword } from '../validators/auth.js'
 import { setAdminLockPin } from './lock-screen.js'
+import { sendBulkSmsNigeria } from './bulk-sms-nigeria.js'
 
 const profileFields = 'id,display_name,phone,email,worker_id,avatar_url,birth_date,role,status,must_change_password,created_at,updated_at'
 const publicContentTypes = new Set(['sermon', 'sunday_school', 'devotional', 'announcement'])
@@ -162,6 +163,7 @@ async function createProvisionedMember(account) {
         role: account.role,
         status: 'active',
         must_change_password: true,
+        sms_opt_in: true,
         updated_at: new Date().toISOString(),
       },
       prefer: 'return=representation',
@@ -170,7 +172,21 @@ async function createProvisionedMember(account) {
     if (!rows[0]) throw new HttpError(502, 'The new member profile could not be activated.')
     const member = rowsToMembers(rows)[0]
     const emailNotification = await sendAccountWelcomeEmail(member)
-    return { member, temporaryPassword, emailNotification }
+    let smsNotification = { sent: false, reason: 'phone_not_available' }
+    if (member.phone) {
+      try {
+        const loginName = member.workerId || member.email || member.phone
+        await sendBulkSmsNigeria(
+          member.phone,
+          `Welcome to RCCG Daystar Parish. Username: ${loginName}. Temporary password: ${temporaryPassword}. Login: ${process.env.SITE_URL || 'https://www.rccgdaystar.com.ng'}/app/signin. Change your password after sign-in.`,
+        )
+        smsNotification = { sent: true, reason: '' }
+      } catch (error) {
+        console.error('New-member welcome SMS failed:', error)
+        smsNotification = { sent: false, reason: error.message }
+      }
+    }
+    return { member, temporaryPassword, emailNotification, smsNotification }
   } catch (error) {
     try {
       await deleteAuthUser(authUser.id)
@@ -259,6 +275,7 @@ export async function importAdminMembers(body) {
         member: provisioned.member,
         temporaryPassword: provisioned.temporaryPassword,
         emailNotification: provisioned.emailNotification,
+        smsNotification: provisioned.smsNotification,
       })
     } catch (error) {
       const isClientError = error instanceof HttpError && error.statusCode < 500
@@ -325,6 +342,7 @@ export async function reviewMemberApplication(applicationId, body, actorId) {
       account: provisioned.member,
       temporaryPassword: provisioned.temporaryPassword,
       emailNotification: provisioned.emailNotification,
+      smsNotification: provisioned.smsNotification,
     }
   } catch (error) {
     if (provisioned?.member?.id) {
@@ -476,6 +494,17 @@ export async function updateAdminMember(profileId, body, actorId) {
     member,
     temporaryPassword,
     emailNotification: await sendAccountWelcomeEmail(member),
+    smsNotification: member.phone ? await (async () => {
+      try {
+        await sendBulkSmsNigeria(
+          member.phone,
+          `Welcome to RCCG Daystar Parish. Username: ${member.workerId || member.email || member.phone}. Temporary password: ${temporaryPassword}. Login: ${process.env.SITE_URL || 'https://www.rccgdaystar.com.ng'}/app/signin.`,
+        )
+        return { sent: true, reason: '' }
+      } catch (error) {
+        return { sent: false, reason: error.message }
+      }
+    })() : { sent: false, reason: 'phone_not_available' },
   }
 }
 
