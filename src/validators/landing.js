@@ -44,8 +44,8 @@ function validatePhoto(photo, index, label) {
 }
 
 function validatePhotoList(value, label) {
-  if (!Array.isArray(value) || value.length < 1 || value.length > 20) {
-    throw new HttpError(400, `${label} must contain between one and 20 items.`)
+  if (!Array.isArray(value) || value.length !== 5) {
+    throw new HttpError(400, `${label} must contain exactly five items.`)
   }
   return value.map((photo, index) => validatePhoto(photo, index, label))
 }

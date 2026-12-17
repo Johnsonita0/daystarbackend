@@ -53,7 +53,7 @@ function createLandingContent() {
   }
 }
 
-test('landing page content requires complete, safe image data for configured slides', () => {
+test('landing page content requires complete, safe image data for all five slides', () => {
   const content = validateLandingContent(createLandingContent())
   assert.equal(content.heroSlides.length, 5)
   assert.equal(content.gallery.photos.length, 5)
