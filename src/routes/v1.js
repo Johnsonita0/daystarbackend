@@ -150,8 +150,33 @@ import {
   markAllNotificationsRead,
   markNotificationRead,
 } from '../services/notifications.js'
+import {
+  createPrayerRequest,
+  listPrayerRequests,
+  updatePrayerRequest,
+} from '../services/prayer-requests.js'
 
 export async function handleV1Route(request, response, requestUrl) {
+  if (requestUrl.pathname === '/api/v1/prayer-requests') {
+    const user = await requireAuthenticatedUser(request)
+    if (request.method === 'GET') {
+      sendJson(response, 200, { data: await listPrayerRequests(user) })
+      return
+    }
+    if (request.method === 'POST') {
+      sendJson(response, 201, { data: await createPrayerRequest(user.id, await readJsonBody(request)) })
+      return
+    }
+    throw new HttpError(405, 'This prayer requests method is not supported.')
+  }
+
+  const prayerRequest = requestUrl.pathname.match(/^\/api\/v1\/prayer-requests\/([0-9a-f-]{36})$/i)
+  if (prayerRequest && request.method === 'PATCH') {
+    const user = await requireAuthenticatedUser(request)
+    sendJson(response, 200, { data: await updatePrayerRequest(prayerRequest[1], user, await readJsonBody(request)) })
+    return
+  }
+
   if (requestUrl.pathname === '/api/v1/notifications') {
     const user = await requireAuthenticatedUser(request)
     if (user.mustChangePassword) {
