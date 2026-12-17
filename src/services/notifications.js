@@ -79,6 +79,7 @@ export async function dispatchActivityNotification(profileIds, {
   title,
   body,
   tag,
+  destination = 'Community',
 }) {
   const recipients = [...new Set((profileIds || []).filter((profileId) =>
     typeof profileId === 'string'
@@ -96,7 +97,7 @@ export async function dispatchActivityNotification(profileIds, {
         actor_profile_id: actorId,
         notification_type: type,
         message,
-        destination: 'Community',
+        destination,
       })),
       prefer: 'return=minimal',
     })

@@ -1,5 +1,6 @@
 import { HttpError } from '../utils/http.js'
 import { supabaseRestRequest } from './supabase.js'
+import { dispatchActivityNotification } from './notifications.js'
 
 async function readRows(response, message) {
   if (!response.ok) {
@@ -21,7 +22,14 @@ async function readRows(response, message) {
     console.error('Prayer requests request failed with status:', response.status)
     throw new HttpError(502, message)
   }
-  const rows = await response.json()
+  const text = await response.text()
+  if (!text.trim()) return []
+  let rows
+  try {
+    rows = JSON.parse(text)
+  } catch {
+    throw new HttpError(502, 'Invalid prayer requests response.')
+  }
   if (!Array.isArray(rows)) throw new HttpError(502, 'Invalid prayer requests response.')
   return rows
 }
@@ -63,7 +71,39 @@ export async function createPrayerRequest(profileId, body) {
     }],
   })
   const rows = await readRows(response, 'Your prayer request could not be submitted.')
-  return mapRequest(rows[0])
+  const saved = rows[0]
+  if (saved) {
+    const memberResponse = await supabaseRestRequest('department_memberships', {
+      query: {
+        select: 'profile_id',
+        department_id: `eq.${departments[0].id}`,
+        limit: '100',
+      },
+    })
+    const members = await readRows(memberResponse, 'Prayer department members could not be notified.')
+    await dispatchActivityNotification(members.map((member) => member.profile_id), {
+      actorId: profileId,
+      type: 'info',
+      message: 'A new prayer request was submitted.',
+      title: 'New prayer request',
+      body: request,
+      tag: 'prayer-request',
+      destination: 'Prayer Requests',
+    })
+    return mapRequest(saved)
+  }
+  return {
+    id: null,
+    request,
+    isAnonymous: body?.isAnonymous === true,
+    status: 'pending',
+    prayerNote: '',
+    prayedBy: null,
+    prayedAt: null,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    profile: null,
+  }
 }
 
 export async function getPrayerDepartmentAccess(user) {
