@@ -70,7 +70,7 @@ function normalizePhone(value) {
 }
 
 function normalizeEmail(value) {
-  const email = String(value || '').trim().toLower()
+  const email = String(value || '').trim().toLowerCase()
   if (!email || ['none', 'n/a', 'na'].includes(email) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return ''
   return email
 }
@@ -93,6 +93,24 @@ function normalizeBirthDate(value) {
   return null
 }
 
+function fieldByHeader(headers, fields, matches) {
+  const index = findHeader(headers, matches)
+  return index >= 0 ? String(fields[index] || '').trim() : ''
+}
+
+function buildRawFormData(originalHeaders, fields) {
+  return Object.fromEntries(originalHeaders.map((header, index) => [header, String(fields[index] || '').trim()]))
+}
+
+function normalizeSubmittedAt(value) {
+  const text = String(value || '').trim()
+  const match = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2}):(\d{2})$/)
+  if (!match) return null
+  const [, month, day, year, hour, minute, second] = match
+  const date = new Date(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute), Number(second))
+  return Number.isNaN(date.getTime()) ? null : date.toISOString()
+}
+
 async function readJson(response, message) {
   if (!response.ok) {
     console.error(message, response.status, await response.text())
@@ -113,6 +131,57 @@ function createTemporaryPassword() {
   return randomBytes(12).toString('base64url')
 }
 
+async function saveMemberFormSubmission(profileId, record) {
+  return supabaseRestRequest('member_form_submissions', {
+    method: 'POST',
+    query: { on_conflict: 'profile_id' },
+    body: {
+      profile_id: profileId,
+      source_row_number: record.sourceRowNumber,
+      submitted_at: normalizeSubmittedAt(record.submittedAt),
+      source_role: record.currentRole || null,
+      passport_photo_url: record.passportPhotoUrl || null,
+      title: record.title || null,
+      full_name: record.name,
+      gender: record.gender || null,
+      birth_date: record.birthDate,
+      place_of_birth: record.placeOfBirth || null,
+      sms_phone: record.phone,
+      whatsapp_phone: record.whatsappPhone || null,
+      email: record.email || null,
+      residential_address: record.residentialAddress || null,
+      landmark: record.landmark || null,
+      hometown: record.hometown || null,
+      state_of_origin: record.stateOfOrigin || null,
+      country: record.country || null,
+      occupation: record.occupation || null,
+      marital_status: record.maritalStatus || null,
+      spouse_name: record.spouseName || null,
+      wedding_anniversary: record.weddingAnniversary || null,
+      children: record.children || null,
+      emergency_contact: record.emergencyContact || null,
+      spiritual_milestones: record.spiritualMilestones || null,
+      joined_rccg_date: record.joinedRccgDate || null,
+      departments: record.departments.join(', ') || null,
+      employer: record.employer || null,
+      qualifications: record.qualifications || null,
+      former_religion: record.formerReligion || null,
+      bible_college: record.bibleCollege || null,
+      wit_completion: record.witCompletion || null,
+      ordination_level: record.ordinationLevel || null,
+      marriage_type: record.marriageType || null,
+      previous_marriage: record.previousMarriage || null,
+      previous_church: record.previousChurch || null,
+      service_reason: record.serviceReason || null,
+      consent: record.consent || null,
+      next_of_kin: record.nextOfKin || null,
+      raw_data: record.formData,
+      updated_at: new Date().toISOString(),
+    },
+    prefer: 'resolution=merge-duplicates,return=representation',
+  })
+}
+
 export async function importGoogleSheetMembers({ dryRun = false } = {}) {
   const sheetUrl = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&gid=${SHEET_GID}`
   const sheetResponse = await fetch(sheetUrl)
@@ -122,6 +191,7 @@ export async function importGoogleSheetMembers({ dryRun = false } = {}) {
   if (rows.length < 2) throw new HttpError(400, 'The Google member sheet contains no member rows.')
 
   const headers = rows[0].map(normalizedHeader)
+  const originalHeaders = rows[0].map((value) => String(value || '').trim())
   const nameIndex = findHeader(headers, ['fullname', 'name'])
   const roleIndex = findHeader(headers, ['role/status', 'rolestatus'])
   const phoneIndex = findHeader(headers, ['smsphonenumber'])
@@ -134,7 +204,8 @@ export async function importGoogleSheetMembers({ dryRun = false } = {}) {
   }
 
   const records = []
-  for (const fields of rows.slice(1)) {
+  for (let recordIndex = 0; recordIndex < rows.slice(1).length; recordIndex += 1) {
+    const fields = rows.slice(1)[recordIndex]
     const name = String(fields[nameIndex] || '').trim()
     const phone = normalizePhone(fields[phoneIndex])
     if (!name || !phone) continue
@@ -143,13 +214,50 @@ export async function importGoogleSheetMembers({ dryRun = false } = {}) {
     const departments = departmentIndex >= 0
       ? [...new Set(String(fields[departmentIndex] || '').split(',').map((value) => value.trim()).filter(Boolean).map((value) => departmentMap.get(value)).filter(Boolean))]
       : []
+    const formData = buildRawFormData(originalHeaders, fields)
+    const passportPhotoUrl = fieldByHeader(headers, fields, ['uploadpassportphoto'])
+    const birthDate = normalizeBirthDate(fieldByHeader(headers, fields, ['dateofbirth']))
     records.push({
+      sourceRowNumber: recordIndex + 2,
       name,
       phone,
       email: normalizeEmail(emailIndex >= 0 ? fields[emailIndex] : ''),
       role,
-      birthDate: normalizeBirthDate(birthIndex >= 0 ? fields[birthIndex] : ''),
+      birthDate,
+      passportPhotoUrl,
       departments,
+      formData,
+      currentRole: fieldByHeader(headers, fields, ['currentrole/status', 'currentrolestatus']),
+      title: fieldByHeader(headers, fields, ['title']),
+      gender: fieldByHeader(headers, fields, ['gender']),
+      placeOfBirth: fieldByHeader(headers, fields, ['placeofbirth']),
+      whatsappPhone: normalizePhone(fieldByHeader(headers, fields, ['whatsappnumber'])),
+      residentialAddress: fieldByHeader(headers, fields, ['residentialaddress']),
+      landmark: fieldByHeader(headers, fields, ['nearestbusstoplandmark']),
+      hometown: fieldByHeader(headers, fields, ['hometown']),
+      stateOfOrigin: fieldByHeader(headers, fields, ['stateoforiginlga']),
+      country: fieldByHeader(headers, fields, ['country']),
+      occupation: fieldByHeader(headers, fields, ['occupationprofession']),
+      maritalStatus: fieldByHeader(headers, fields, ['maritalstatus']),
+      spouseName: fieldByHeader(headers, fields, ['spousename']),
+      weddingAnniversary: fieldByHeader(headers, fields, ['weddinganniversary']),
+      children: fieldByHeader(headers, fields, ['children']),
+      emergencyContact: fieldByHeader(headers, fields, ['emergencycontact']),
+      spiritualMilestones: fieldByHeader(headers, fields, ['spiritualmilestones']),
+      joinedRccgDate: fieldByHeader(headers, fields, ['when did you join rccg', 'joinrccg']),
+      employer: fieldByHeader(headers, fields, ['employer']),
+      qualifications: fieldByHeader(headers, fields, ['academicprofessional']),
+      formerReligion: fieldByHeader(headers, fields, ['formerreligion']),
+      bibleCollege: fieldByHeader(headers, fields, ['biblecollege']),
+      witCompletion: fieldByHeader(headers, fields, ['workersintraining']),
+      ordinationLevel: fieldByHeader(headers, fields, ['ordinationlevel']),
+      marriageType: fieldByHeader(headers, fields, ['typeofmarriage']),
+      previousMarriage: fieldByHeader(headers, fields, ['previousmarriage']),
+      previousChurch: fieldByHeader(headers, fields, ['previouschurch']),
+      serviceReason: fieldByHeader(headers, fields, ['why do you want to serve']),
+      consent: fieldByHeader(headers, fields, ['declarationdataconsent']),
+      nextOfKin: fieldByHeader(headers, fields, ['nextofkin']),
+      submittedAt: fieldByHeader(headers, fields, ['timestamp']),
     })
   }
 
@@ -211,6 +319,7 @@ export async function importGoogleSheetMembers({ dryRun = false } = {}) {
             role: record.role,
             status: 'active',
             ...(record.birthDate ? { birth_date: record.birthDate } : {}),
+            ...(record.passportPhotoUrl ? { avatar_url: record.passportPhotoUrl } : {}),
           },
         })
         for (const departmentName of record.departments) {
@@ -222,6 +331,7 @@ export async function importGoogleSheetMembers({ dryRun = false } = {}) {
             prefer: 'resolution=merge-duplicates,return=representation',
           })
         }
+        await saveMemberFormSubmission(existing[0].id, record)
       }
       report.push({ name: record.name, status: 'existing', email: record.email, phone: record.phone, departments: record.departments })
       continue
@@ -258,6 +368,7 @@ export async function importGoogleSheetMembers({ dryRun = false } = {}) {
         status: 'active',
         must_change_password: true,
         ...(record.birthDate ? { birth_date: record.birthDate } : {}),
+        ...(record.passportPhotoUrl ? { avatar_url: record.passportPhotoUrl } : {}),
       },
       prefer: 'return=representation',
     })
@@ -271,6 +382,7 @@ export async function importGoogleSheetMembers({ dryRun = false } = {}) {
         prefer: 'resolution=merge-duplicates,return=representation',
       })
     }
+    await saveMemberFormSubmission(authUser.id, record)
 
     report.push({
       name: record.name,
