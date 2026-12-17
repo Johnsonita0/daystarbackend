@@ -21,15 +21,15 @@ create table if not exists main.prayer_requests (
   updated_at timestamptz not null default now()
 );
 
+alter table main.prayer_requests
+  add column if not exists department_id uuid;
+
 create index if not exists prayer_requests_profile_created_idx
   on main.prayer_requests (profile_id, created_at desc);
 create index if not exists prayer_requests_status_created_idx
   on main.prayer_requests (status, created_at desc);
 create index if not exists prayer_requests_department_created_idx
   on main.prayer_requests (department_id, created_at desc);
-
-alter table main.prayer_requests
-  add column if not exists department_id uuid;
 
 do $$
 declare
