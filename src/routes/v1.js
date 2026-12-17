@@ -133,7 +133,12 @@ import {
   getOfferingSetupStatus,
 } from '../services/offering.js'
 import { getPublicRealtimeConfig, getSupabaseConfig } from '../services/supabase.js'
-import { importGoogleSheetMembers, sendImportedMemberWelcomeEmails } from '../services/member-sheet-import.js'
+import {
+  getOwnMemberFormSubmission,
+  importGoogleSheetMembers,
+  sendImportedMemberWelcomeEmails,
+  updateOwnMemberFormSubmission,
+} from '../services/member-sheet-import.js'
 import {
   getPushConfiguration,
   removePushSubscription,
@@ -175,6 +180,21 @@ export async function handleV1Route(request, response, requestUrl) {
       data: await markNotificationRead(user.id, notification[1]),
     })
     return
+  }
+
+  if (requestUrl.pathname === '/api/v1/profile/form-details') {
+    const user = await requireAuthenticatedUser(request)
+    if (request.method === 'GET') {
+      sendJson(response, 200, { data: await getOwnMemberFormSubmission(user.id) })
+      return
+    }
+    if (request.method === 'PATCH') {
+      sendJson(response, 200, {
+        data: await updateOwnMemberFormSubmission(user.id, await readJsonBody(request, 128 * 1024)),
+      })
+      return
+    }
+    throw new HttpError(405, 'This profile details method is not supported.')
   }
 
   if (requestUrl.pathname === '/api/v1/push/config' && request.method === 'GET') {

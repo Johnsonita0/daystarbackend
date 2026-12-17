@@ -424,6 +424,126 @@ export async function importGoogleSheetMembers({ dryRun = false } = {}) {
   }
 }
 
+function textProfileValue(value, maxLength = 1000) {
+  if (value === undefined || value === null) return ''
+  const text = String(value).trim()
+  if (text.length > maxLength) throw new HttpError(400, `Profile fields must be ${maxLength} characters or fewer.`)
+  return text
+}
+
+export async function getOwnMemberFormSubmission(profileId) {
+  const response = await supabaseRestRequest('member_form_submissions', {
+    query: { select: '*', profile_id: `eq.${profileId}`, limit: '1' },
+  })
+  const rows = await readJson(response, 'Your registration details could not be loaded.')
+  if (!rows[0]) return { submission: null }
+
+  const row = rows[0]
+  return {
+    submission: {
+      fullName: row.full_name || '',
+      title: row.title || '',
+      gender: row.gender || '',
+      birthDate: row.birth_date || '',
+      placeOfBirth: row.place_of_birth || '',
+      smsPhone: row.sms_phone || '',
+      whatsappPhone: row.whatsapp_phone || '',
+      email: row.email || '',
+      residentialAddress: row.residential_address || '',
+      landmark: row.landmark || '',
+      hometown: row.hometown || '',
+      stateOfOrigin: row.state_of_origin || '',
+      country: row.country || '',
+      occupation: row.occupation || '',
+      maritalStatus: row.marital_status || '',
+      spouseName: row.spouse_name || '',
+      weddingAnniversary: row.wedding_anniversary || '',
+      children: row.children || '',
+      emergencyContact: row.emergency_contact || '',
+      spiritualMilestones: row.spiritual_milestones || '',
+      joinedRccgDate: row.joined_rccg_date || '',
+      departments: row.departments || '',
+      employer: row.employer || '',
+      qualifications: row.qualifications || '',
+      formerReligion: row.former_religion || '',
+      bibleCollege: row.bible_college || '',
+      witCompletion: row.wit_completion || '',
+      ordinationLevel: row.ordination_level || '',
+      marriageType: row.marriage_type || '',
+      previousMarriage: row.previous_marriage || '',
+      previousChurch: row.previous_church || '',
+      serviceReason: row.service_reason || '',
+      consent: row.consent || '',
+      nextOfKin: row.next_of_kin || '',
+      passportPhotoUrl: row.passport_photo_url || '',
+    },
+  }
+}
+
+export async function updateOwnMemberFormSubmission(profileId, body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new HttpError(400, 'Profile details must be an object.')
+  }
+  const submission = {
+    full_name: textProfileValue(body.fullName, 200),
+    title: textProfileValue(body.title, 30),
+    gender: textProfileValue(body.gender, 30),
+    birth_date: textProfileValue(body.birthDate, 10) || null,
+    place_of_birth: textProfileValue(body.placeOfBirth, 300),
+    sms_phone: textProfileValue(body.smsPhone, 30),
+    whatsapp_phone: textProfileValue(body.whatsappPhone, 30),
+    email: textProfileValue(body.email, 254),
+    residential_address: textProfileValue(body.residentialAddress, 500),
+    landmark: textProfileValue(body.landmark, 300),
+    hometown: textProfileValue(body.hometown, 300),
+    state_of_origin: textProfileValue(body.stateOfOrigin, 300),
+    country: textProfileValue(body.country, 100),
+    occupation: textProfileValue(body.occupation, 300),
+    marital_status: textProfileValue(body.maritalStatus, 100),
+    spouse_name: textProfileValue(body.spouseName, 300),
+    wedding_anniversary: textProfileValue(body.weddingAnniversary, 100),
+    children: textProfileValue(body.children, 1000),
+    emergency_contact: textProfileValue(body.emergencyContact, 1000),
+    spiritual_milestones: textProfileValue(body.spiritualMilestones, 1000),
+    joined_rccg_date: textProfileValue(body.joinedRccgDate, 100),
+    departments: textProfileValue(body.departments, 500),
+    employer: textProfileValue(body.employer, 500),
+    qualifications: textProfileValue(body.qualifications, 1000),
+    former_religion: textProfileValue(body.formerReligion, 300),
+    bible_college: textProfileValue(body.bibleCollege, 1000),
+    wit_completion: textProfileValue(body.witCompletion, 1000),
+    ordination_level: textProfileValue(body.ordinationLevel, 300),
+    marriage_type: textProfileValue(body.marriageType, 300),
+    previous_marriage: textProfileValue(body.previousMarriage, 1000),
+    previous_church: textProfileValue(body.previousChurch, 500),
+    service_reason: textProfileValue(body.serviceReason, 2000),
+    next_of_kin: textProfileValue(body.nextOfKin, 1000),
+    updated_at: new Date().toISOString(),
+  }
+  if (!submission.full_name) throw new HttpError(400, 'Full name is required.')
+
+  const response = await supabaseRestRequest('member_form_submissions', {
+    method: 'POST',
+    query: { on_conflict: 'profile_id' },
+    body: { profile_id: profileId, source_row_number: 0, raw_data: body, ...submission },
+    prefer: 'resolution=merge-duplicates,return=representation',
+  })
+  const rows = await readJson(response, 'Your registration details could not be saved.')
+
+  await supabaseRestRequest('user_profiles', {
+    method: 'PATCH',
+    query: { id: `eq.${profileId}` },
+    body: {
+      display_name: submission.full_name,
+      phone: submission.sms_phone || null,
+      email: submission.email || null,
+      ...(submission.birth_date ? { birth_date: submission.birth_date } : {}),
+      updated_at: new Date().toISOString(),
+    },
+  })
+  return { submission: (await getOwnMemberFormSubmission(profileId)).submission }
+}
+
 export async function sendImportedMemberWelcomeEmails(records) {
   if (!Array.isArray(records) || records.length === 0) {
     throw new HttpError(400, 'Choose at least one imported member.')
