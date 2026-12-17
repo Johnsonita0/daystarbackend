@@ -15,6 +15,9 @@ async function readRows(response, message) {
     if (responseError?.code === '42501' || response.status === 403) {
       throw new HttpError(503, 'Prayer request database access is not configured. Apply the latest prayer requests migration.')
     }
+    if (response.status === 300) {
+      throw new HttpError(502, 'Prayer request database relations are ambiguous. Apply the latest prayer requests migration.')
+    }
     console.error('Prayer requests request failed with status:', response.status)
     throw new HttpError(502, message)
   }
@@ -75,7 +78,7 @@ export async function canManagePrayerRequests(user) {
 export async function listPrayerRequests(user) {
   const canManage = await canManagePrayerRequests(user)
   const query = {
-    select: 'id,profile_id,request,is_anonymous,status,prayer_note,prayed_by,prayed_at,created_at,updated_at,profile:user_profiles(id,display_name,avatar_url)',
+    select: 'id,profile_id,request,is_anonymous,status,prayer_note,prayed_by,prayed_at,created_at,updated_at,profile:user_profiles!prayer_requests_profile_id_fkey(id,display_name,avatar_url)',
     order: 'created_at.desc',
   }
   if (!canManage) query.profile_id = `eq.${user.id}`

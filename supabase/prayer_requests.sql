@@ -2,13 +2,17 @@ begin;
 
 create table if not exists main.prayer_requests (
   id uuid primary key default gen_random_uuid(),
-  profile_id uuid not null references main.user_profiles (id) on delete cascade,
+  profile_id uuid not null,
   request text not null check (char_length(request) between 3 and 2000),
   is_anonymous boolean not null default false,
   status text not null default 'pending'
     check (status in ('pending', 'prayed', 'closed')),
   prayer_note text not null default '' check (char_length(prayer_note) <= 1000),
-  prayed_by uuid references main.user_profiles (id),
+  prayed_by uuid,
+  constraint prayer_requests_profile_id_fkey
+    foreign key (profile_id) references main.user_profiles (id) on delete cascade,
+  constraint prayer_requests_prayed_by_fkey
+    foreign key (prayed_by) references main.user_profiles (id),
   prayed_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
