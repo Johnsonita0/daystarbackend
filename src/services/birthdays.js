@@ -77,7 +77,12 @@ export async function listTodayBirthdayCelebrants(date = new Date()) {
       || (february29MovesToMarch1 && row.birth_date?.slice(5) === '02-29'))
     .map((row) => ({
       id: row.id,
-      displayName: row.display_name,
+      displayName: String(row.display_name || '')
+        .replace(/^E{2,}(?=[A-Za-z])/i, 'E')
+        .replace(/\s+worker$/i, '')
+        .replace(/worker$/i, '')
+        .replace(/\s{2,}/g, ' ')
+        .trim(),
       photoUrl: (includeBirthdayPhoto ? row.birthday_photo_url : null) || row.avatar_url || '',
       dayMonth: row.birth_date.slice(5),
     }))
@@ -97,7 +102,12 @@ export async function listAdminBirthdays() {
   const rows = await readRows(response, 'Upcoming birthdays could not be loaded.')
   return rows.map((row) => ({
     id: row.id,
-    displayName: row.display_name,
+    displayName: String(row.display_name || '')
+      .replace(/^E{2,}(?=[A-Za-z])/i, 'E')
+      .replace(/\s+worker$/i, '')
+      .replace(/worker$/i, '')
+      .replace(/\s{2,}/g, ' ')
+      .trim(),
     role: row.role,
     birthDate: row.birth_date,
   }))

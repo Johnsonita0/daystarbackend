@@ -10,14 +10,14 @@ update main.user_profiles
 set display_name =
   btrim(
     regexp_replace(
-      regexp_replace(display_name, '(worker|member)$', '', 'i'),
+      regexp_replace(display_name, 'worker$', '', 'i'),
       '^E{2,}',
       'E'
     )
   ),
   updated_at = now()
 where display_name ~ '^E{2,}'
-   or display_name ~ '(worker|member)$';
+   or display_name ~ 'worker$';
 
 create index if not exists user_profiles_sms_birthdays_idx
   on main.user_profiles (birth_date, role)

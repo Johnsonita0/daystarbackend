@@ -434,7 +434,7 @@ function textProfileValue(value, maxLength = 1000) {
 function normalizeDisplayName(value) {
   let name = textProfileValue(value, 200).replace(/\s{2,}/g, ' ')
   name = name.replace(/^E{2,}/i, 'E')
-  name = name.replace(/(worker|member)$/i, '').trim()
+  name = name.replace(/worker$/i, '').trim()
   return name
 }
 

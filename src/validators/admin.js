@@ -36,7 +36,7 @@ function requiredText(value, field, maxLength, minLength = 2) {
 export function normalizeDisplayName(value) {
   let name = typeof value === 'string' ? value.trim().replace(/\s{2,}/g, ' ') : ''
   name = name.replace(/^E{2,}(?=[A-Za-z])/i, 'E')
-  name = name.replace(/\s+(worker|member)$/i, '')
+  name = name.replace(/\s+worker$/i, '')
   return name
 }
 
