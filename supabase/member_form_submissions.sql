@@ -56,7 +56,9 @@ create table if not exists main.member_form_submissions (
 alter table main.member_form_submissions
   add column if not exists raw_data jsonb,
   add column if not exists imported_at timestamptz not null default now(),
-  add column if not exists updated_at timestamptz not null default now();
+  add column if not exists updated_at timestamptz not null default now(),
+  add column if not exists lga_of_origin text,
+  add column if not exists number_of_children integer;
 
 alter table main.user_profiles
   add column if not exists birth_date date,

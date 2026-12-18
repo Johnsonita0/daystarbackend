@@ -453,11 +453,13 @@ export async function getOwnMemberFormSubmission(profileId) {
       landmark: row.landmark || '',
       hometown: row.hometown || '',
       stateOfOrigin: row.state_of_origin || '',
+      lgaOfOrigin: row.lga_of_origin || '',
       country: row.country || '',
       occupation: row.occupation || '',
       maritalStatus: row.marital_status || '',
       spouseName: row.spouse_name || '',
       weddingAnniversary: row.wedding_anniversary || '',
+      numberOfChildren: row.number_of_children ?? '',
       children: row.children || '',
       emergencyContact: row.emergency_contact || '',
       spiritualMilestones: row.spiritual_milestones || '',
@@ -484,6 +486,29 @@ export async function updateOwnMemberFormSubmission(profileId, body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     throw new HttpError(400, 'Profile details must be an object.')
   }
+  const normalizedEmail = textProfileValue(body.email, 254).toLowerCase()
+  if (normalizedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    throw new HttpError(400, 'Enter a valid email address.')
+  }
+  if (normalizedEmail) {
+    const duplicateResponse = await supabaseRestRequest('user_profiles', {
+      query: {
+        select: 'id,email',
+        email: `ilike.${normalizedEmail}`,
+        limit: '2',
+      },
+    })
+    const duplicates = await readJson(duplicateResponse, 'Your email address could not be verified.')
+    if (duplicates.some((profile) => profile.id !== profileId)) {
+      throw new HttpError(409, 'An account already uses this email address.')
+    }
+  }
+  const numberOfChildren = body.numberOfChildren === '' || body.numberOfChildren === null || body.numberOfChildren === undefined
+    ? null
+    : Number(body.numberOfChildren)
+  if (numberOfChildren !== null && (!Number.isSafeInteger(numberOfChildren) || numberOfChildren < 0 || numberOfChildren > 100)) {
+    throw new HttpError(400, 'Number of children must be a whole number between 0 and 100.')
+  }
   const submission = {
     full_name: textProfileValue(body.fullName, 200),
     title: textProfileValue(body.title, 30),
@@ -492,16 +517,18 @@ export async function updateOwnMemberFormSubmission(profileId, body) {
     place_of_birth: textProfileValue(body.placeOfBirth, 300),
     sms_phone: textProfileValue(body.smsPhone, 30),
     whatsapp_phone: textProfileValue(body.whatsappPhone, 30),
-    email: textProfileValue(body.email, 254),
+    email: normalizedEmail,
     residential_address: textProfileValue(body.residentialAddress, 500),
     landmark: textProfileValue(body.landmark, 300),
     hometown: textProfileValue(body.hometown, 300),
     state_of_origin: textProfileValue(body.stateOfOrigin, 300),
+    lga_of_origin: textProfileValue(body.lgaOfOrigin, 300),
     country: textProfileValue(body.country, 100),
     occupation: textProfileValue(body.occupation, 300),
     marital_status: textProfileValue(body.maritalStatus, 100),
     spouse_name: textProfileValue(body.spouseName, 300),
     wedding_anniversary: textProfileValue(body.weddingAnniversary, 100),
+    number_of_children: numberOfChildren,
     children: textProfileValue(body.children, 1000),
     emergency_contact: textProfileValue(body.emergencyContact, 1000),
     spiritual_milestones: textProfileValue(body.spiritualMilestones, 1000),
