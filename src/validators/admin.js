@@ -33,6 +33,13 @@ function requiredText(value, field, maxLength, minLength = 2) {
   return text
 }
 
+export function normalizeDisplayName(value) {
+  let name = typeof value === 'string' ? value.trim().replace(/\s{2,}/g, ' ') : ''
+  name = name.replace(/^E{2,}(?=[A-Za-z])/i, 'E')
+  name = name.replace(/\s+(worker|member)$/i, '')
+  return name
+}
+
 function optionalText(value, field, maxLength) {
   if (value === undefined || value === null || value === '') return null
   if (typeof value !== 'string') throw new HttpError(400, `${field} must be text.`)
@@ -117,7 +124,7 @@ export function validateMemberApplication(body) {
   const phone = normalizeApplicationPhone(body.phone)
   requireContact(email, phone)
   return {
-    display_name: requiredText(body.displayName, 'Full name', 80),
+    display_name: requiredText(normalizeDisplayName(body.displayName), 'Full name', 80),
     email,
     phone,
     message: optionalText(body.message, 'Additional information', 1000),
@@ -135,7 +142,7 @@ export function validateMemberAccount(body) {
     throw new HttpError(400, 'Choose member or worker for the account role.')
   }
   return {
-    display_name: requiredText(body.displayName, 'Full name', 80),
+    display_name: requiredText(normalizeDisplayName(body.displayName), 'Full name', 80),
     email,
     phone,
     role: body.role || 'member',
@@ -269,7 +276,7 @@ export function validateUuid(value, field = 'ID') {
 }
 
 export function validateMemberUpdate(body) {
-  const displayName = requiredText(body.displayName, 'Display name', 80)
+  const displayName = requiredText(normalizeDisplayName(body.displayName), 'Display name', 80)
   if (!['member', 'worker'].includes(body.role)) {
     throw new HttpError(400, 'Choose member or worker for the account role.')
   }
