@@ -6,7 +6,7 @@
     },
     {
       "path": "/api/v1/cron/birthday-sms",
-      "schedule": "0 8 * * *"
+      "schedule": "0 23 * * *"
     }
   ],
   "rewrites": [

@@ -110,7 +110,10 @@ export async function updateOwnSmsPreference(body, profileId) {
 }
 
 function renderBirthdayMessage(template, displayName) {
-  const firstName = displayName.trim().split(/\s+/)[0] || 'friend'
+  let cleanName = String(displayName || '').trim()
+  cleanName = cleanName.replace(/^E{2,}/i, 'E')
+  cleanName = cleanName.replace(/(worker|member)$/i, '').trim()
+  const firstName = cleanName.split(/\s+/)[0] || 'friend'
   return template.replaceAll('{{name}}', firstName)
 }
 
@@ -238,7 +241,8 @@ async function listTodaySmsRecipients() {
 
 export async function sendTodayBirthdaySms(date = new Date()) {
   const settings = await getSettingsRow()
-  if (!settings?.enabled) return { enabled: false, sent: 0, failed: 0, skipped: 0 }
+  if (settings?.enabled === false) return { enabled: false, sent: 0, failed: 0, skipped: 0 }
+  const template = settings?.message_template || defaultTemplate
 
   const smsProvider = getBulkSmsNigeriaStatus()
   if (!smsProvider.configured) {
@@ -258,7 +262,7 @@ export async function sendTodayBirthdaySms(date = new Date()) {
       continue
     }
     try {
-      await deliverBirthdaySms(profile, settings.message_template || defaultTemplate, year)
+      await deliverBirthdaySms(profile, template, year)
       sent += 1
     } catch (error) {
       if (error.statusCode === 409) skipped += 1

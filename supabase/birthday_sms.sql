@@ -6,18 +6,40 @@ alter table main.user_profiles
 alter table main.user_profiles
   alter column sms_opt_in set default true;
 
+update main.user_profiles
+set display_name =
+  btrim(
+    regexp_replace(
+      regexp_replace(display_name, '(worker|member)$', '', 'i'),
+      '^E{2,}',
+      'E'
+    )
+  ),
+  updated_at = now()
+where display_name ~ '^E{2,}'
+   or display_name ~ '(worker|member)$';
+
 create index if not exists user_profiles_sms_birthdays_idx
   on main.user_profiles (birth_date, role)
   where status = 'active' and sms_opt_in = true and birth_date is not null;
 
 create table if not exists main.birthday_sms_settings (
   id boolean primary key default true check (id),
-  enabled boolean not null default false,
+  enabled boolean not null default true,
   message_template text not null default 'Happy birthday {{name}}! Daystar Parish celebrates you today. May your year ahead be filled with joy and blessings.',
   updated_by uuid references main.user_profiles (id),
   updated_at timestamptz not null default now(),
   check (char_length(message_template) between 10 and 480)
 );
+
+alter table main.birthday_sms_settings
+  alter column enabled set default true;
+
+insert into main.birthday_sms_settings (id, enabled)
+values (true, true)
+on conflict (id) do update
+set enabled = true,
+    updated_at = now();
 
 create table if not exists main.birthday_sms_log (
   profile_id uuid not null references main.user_profiles (id) on delete cascade,

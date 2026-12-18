@@ -431,6 +431,13 @@ function textProfileValue(value, maxLength = 1000) {
   return text
 }
 
+function normalizeDisplayName(value) {
+  let name = textProfileValue(value, 200).replace(/\s{2,}/g, ' ')
+  name = name.replace(/^E{2,}/i, 'E')
+  name = name.replace(/(worker|member)$/i, '').trim()
+  return name
+}
+
 export async function getOwnMemberFormSubmission(profileId) {
   const response = await supabaseRestRequest('member_form_submissions', {
     query: { select: '*', profile_id: `eq.${profileId}`, limit: '1' },
@@ -510,7 +517,7 @@ export async function updateOwnMemberFormSubmission(profileId, body) {
     throw new HttpError(400, 'Number of children must be a whole number between 0 and 100.')
   }
   const submission = {
-    full_name: textProfileValue(body.fullName, 200),
+    full_name: normalizeDisplayName(body.fullName),
     title: textProfileValue(body.title, 30),
     gender: textProfileValue(body.gender, 30),
     birth_date: textProfileValue(body.birthDate, 10) || null,
