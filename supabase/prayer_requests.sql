@@ -22,7 +22,39 @@ create table if not exists main.prayer_requests (
 );
 
 alter table main.prayer_requests
-  add column if not exists department_id uuid;
+  add column if not exists profile_id uuid,
+  add column if not exists department_id uuid,
+  add column if not exists request text,
+  add column if not exists is_anonymous boolean,
+  add column if not exists status text,
+  add column if not exists prayer_note text,
+  add column if not exists prayed_by uuid,
+  add column if not exists prayed_at timestamptz,
+  add column if not exists created_at timestamptz,
+  add column if not exists updated_at timestamptz;
+
+alter table main.prayer_requests
+  alter column is_anonymous set default false,
+  alter column status set default 'pending',
+  alter column prayer_note set default '',
+  alter column created_at set default now(),
+  alter column updated_at set default now();
+
+update main.prayer_requests
+set is_anonymous = false
+where is_anonymous is null;
+update main.prayer_requests
+set status = 'pending'
+where status is null;
+update main.prayer_requests
+set prayer_note = ''
+where prayer_note is null;
+update main.prayer_requests
+set created_at = now()
+where created_at is null;
+update main.prayer_requests
+set updated_at = now()
+where updated_at is null;
 
 create index if not exists prayer_requests_profile_created_idx
   on main.prayer_requests (profile_id, created_at desc);
@@ -52,14 +84,33 @@ $$;
 do $$
 begin
   if not exists (
-    select 1
-    from pg_constraint
+    select 1 from pg_constraint
+    where conname = 'prayer_requests_profile_id_fkey'
+      and conrelid = 'main.prayer_requests'::regclass
+  ) then
+    alter table main.prayer_requests
+      add constraint prayer_requests_profile_id_fkey
+      foreign key (profile_id) references main.user_profiles (id) on delete cascade;
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint
     where conname = 'prayer_requests_department_id_fkey'
       and conrelid = 'main.prayer_requests'::regclass
   ) then
     alter table main.prayer_requests
       add constraint prayer_requests_department_id_fkey
       foreign key (department_id) references main.departments (id);
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'prayer_requests_prayed_by_fkey'
+      and conrelid = 'main.prayer_requests'::regclass
+  ) then
+    alter table main.prayer_requests
+      add constraint prayer_requests_prayed_by_fkey
+      foreign key (prayed_by) references main.user_profiles (id);
   end if;
 end;
 $$;
