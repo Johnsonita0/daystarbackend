@@ -147,25 +147,8 @@ export async function listPrayerRequests(user) {
   return { requests: rows.map(mapRequest), canManage: access.canManage }
 }
 
-async function getPrayerRequest(requestId) {
-  const response = await supabaseRestRequest('prayer_requests', {
-    query: {
-      select: 'id,profile_id,department_id,request,is_anonymous,status,prayer_note,prayed_by,prayed_at,created_at,updated_at',
-      id: `eq.${requestId}`,
-      limit: '1',
-    },
-  })
-  const rows = await readRows(response, 'The prayer request could not be loaded.')
-  return rows[0] || null
-}
-
 export async function updatePrayerRequest(requestId, actor, body) {
   const access = await getPrayerDepartmentAccess(actor)
-  const existing = await getPrayerRequest(requestId)
-  if (!existing) throw new HttpError(404, 'Prayer request not found.')
-  if (existing.profile_id !== actor.id && !access.canManage) {
-    throw new HttpError(403, 'You do not have permission to update this prayer request.')
-  }
 
   const update = { updated_at: new Date().toISOString() }
   if (body?.request !== undefined) {
@@ -190,6 +173,7 @@ export async function updatePrayerRequest(requestId, actor, body) {
   }
 
   const query = { id: `eq.${requestId}` }
+  if (!access.canManage) query.profile_id = `eq.${actor.id}`
 
   const response = await supabaseRestRequest('prayer_requests', {
     method: 'PATCH',
@@ -204,13 +188,8 @@ export async function updatePrayerRequest(requestId, actor, body) {
 
 export async function deletePrayerRequest(requestId, actor) {
   const access = await getPrayerDepartmentAccess(actor)
-  const existing = await getPrayerRequest(requestId)
-  if (!existing) throw new HttpError(404, 'Prayer request not found.')
-  if (existing.profile_id !== actor.id && !access.canManage) {
-    throw new HttpError(403, 'You do not have permission to delete this prayer request.')
-  }
-
   const query = { id: `eq.${requestId}` }
+  if (!access.canManage) query.profile_id = `eq.${actor.id}`
   const response = await supabaseRestRequest('prayer_requests', {
     method: 'DELETE',
     query,
