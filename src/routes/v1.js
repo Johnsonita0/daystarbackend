@@ -7,6 +7,7 @@ import {
   createAdminDepartment,
   createAdminMember,
   createMemberApplication,
+  generateAdminMemberTemporaryPassword,
   createSermonUploadUrl,
   getAdminLiveStream,
   getPublicLiveStream,
@@ -1089,6 +1090,17 @@ export async function handleV1Route(request, response, requestUrl) {
     const admin = await requireRole(request, 'admin')
     sendJson(response, 200, {
       data: await setAdminMemberPassword(memberPassword[1], await readJsonBody(request), admin.id),
+    })
+    return
+  }
+
+  const memberTemporaryPassword = requestUrl.pathname.match(
+    /^\/api\/v1\/admin\/members\/([0-9a-f-]{36})\/temporary-password$/i,
+  )
+  if (memberTemporaryPassword && request.method === 'POST') {
+    const admin = await requireRole(request, 'admin')
+    sendJson(response, 200, {
+      data: await generateAdminMemberTemporaryPassword(memberTemporaryPassword[1], admin.id),
     })
     return
   }

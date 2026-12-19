@@ -75,7 +75,7 @@ function rowsToMembers(rows) {
 }
 
 function createTemporaryPassword() {
-  return randomBytes(9).toString('base64url')
+  return `${randomBytes(7).toString('base64url').slice(0, 9)}A1!`
 }
 
 async function sendAccountWelcomeEmail(member) {
@@ -567,6 +567,18 @@ export async function setAdminMemberPassword(profileId, body, actorId) {
   }
 
   return { updated: true, mustChangePassword: true }
+}
+
+export async function generateAdminMemberTemporaryPassword(profileId, actorId) {
+  const temporaryPassword = createTemporaryPassword()
+  const result = await setAdminMemberPassword(profileId, { password: temporaryPassword }, actorId)
+  const { member } = await getManageableMember(profileId, actorId)
+  return {
+    updated: result.updated,
+    mustChangePassword: result.mustChangePassword,
+    temporaryPassword,
+    member,
+  }
 }
 
 export async function setAdminMemberPin(profileId, body, actorId) {
