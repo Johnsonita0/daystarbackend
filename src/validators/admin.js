@@ -76,6 +76,18 @@ function normalizeContactPhone(value) {
   return phone
 }
 
+function normalizeEditablePhone(value) {
+  if (value === undefined || value === null || value === '') return null
+  if (typeof value !== 'string') throw new HttpError(400, 'Enter a valid phone number.')
+  let phone = value.trim().replace(/[\s().-]/g, '').replace(/^00/, '+')
+  if (/^0\d{10}$/.test(phone)) phone = `+234${phone.slice(1)}`
+  if (/^234\d{10}$/.test(phone)) phone = `+${phone}`
+  if (!/^\+[1-9]\d{7,14}$/.test(phone)) {
+    throw new HttpError(400, 'Enter a phone number with its country code.')
+  }
+  return phone
+}
+
 function normalizeApplicationPhone(value) {
   if (value === undefined || value === null || value === '') return null
   if (typeof value !== 'string') throw new HttpError(400, 'Enter a valid phone number.')
@@ -136,7 +148,7 @@ export function validateMemberAccount(body) {
     throw new HttpError(400, 'Member details must be an object.')
   }
   const email = normalizeEmail(body.email)
-  const phone = normalizeContactPhone(body.phone)
+  const phone = normalizeEditablePhone(body.phone)
   requireContact(email, phone)
   if (!['member', 'worker'].includes(body.role || 'member')) {
     throw new HttpError(400, 'Choose member or worker for the account role.')
@@ -283,8 +295,10 @@ export function validateMemberUpdate(body) {
   if (!['active', 'suspended'].includes(body.status)) {
     throw new HttpError(400, 'Choose active or suspended for the account status.')
   }
+  const phone = normalizeContactPhone(body.phone)
   const changes = {
     display_name: displayName,
+    phone,
     role: body.role,
     status: body.status,
     updated_at: new Date().toISOString(),
