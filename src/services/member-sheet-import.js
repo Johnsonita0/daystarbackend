@@ -516,14 +516,16 @@ export async function updateOwnMemberFormSubmission(profileId, body) {
   if (numberOfChildren !== null && (!Number.isSafeInteger(numberOfChildren) || numberOfChildren < 0 || numberOfChildren > 100)) {
     throw new HttpError(400, 'Number of children must be a whole number between 0 and 100.')
   }
+  const normalizedSmsPhone = normalizePhone(body.smsPhone)
+  const normalizedWhatsappPhone = normalizePhone(body.whatsappPhone)
   const submission = {
     full_name: normalizeDisplayName(body.fullName),
     title: textProfileValue(body.title, 30),
     gender: textProfileValue(body.gender, 30),
     birth_date: textProfileValue(body.birthDate, 10) || null,
     place_of_birth: textProfileValue(body.placeOfBirth, 300),
-    sms_phone: textProfileValue(body.smsPhone, 30),
-    whatsapp_phone: textProfileValue(body.whatsappPhone, 30),
+    sms_phone: normalizedSmsPhone,
+    whatsapp_phone: normalizedWhatsappPhone,
     email: normalizedEmail,
     residential_address: textProfileValue(body.residentialAddress, 500),
     landmark: textProfileValue(body.landmark, 300),
