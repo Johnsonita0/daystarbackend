@@ -75,9 +75,31 @@ export async function getDashboard() {
   return { ...dashboard, businesses, pastoralContacts }
 }
 
-async function listPastoralContacts() {
+export async function listPastoralContacts() {
   if (!hasSupabaseDataConfig()) return []
-  const response = await supabaseRestRequest('user_profiles', {
+  const membershipResponse = await supabaseRestRequest('department_memberships', {
+    query: {
+      select: 'position,department:departments(name),profile:user_profiles(display_name,phone,role,status)',
+      position: 'in.(senior_pastor,assistant_pastor)',
+    },
+  })
+  if (!membershipResponse.ok) {
+    console.error('Pastoral contact lookup failed with status:', membershipResponse.status)
+    throw new HttpError(502, 'Pastoral contacts could not be loaded.')
+  }
+  const memberships = await membershipResponse.json()
+  const pastoralTeamMembers = memberships.filter(({ department, profile }) =>
+    department?.name?.trim().toLowerCase() === 'pastoral team'
+    && profile?.status === 'active',
+  )
+  const seniorPastor = pastoralTeamMembers.find(({ position, profile }) =>
+    position === 'senior_pastor' && profile?.phone,
+  ) || pastoralTeamMembers.find(({ position }) => position === 'senior_pastor')
+  const assistantPastor = pastoralTeamMembers.find(({ position }) =>
+    position === 'assistant_pastor',
+  )
+
+  const profileResponse = await supabaseRestRequest('user_profiles', {
     query: {
       select: 'display_name,phone,role',
       role: 'in.(admin,pastoral_team)',
@@ -85,17 +107,20 @@ async function listPastoralContacts() {
       order: 'role.asc',
     },
   })
-  if (!response.ok) {
-    console.error('Pastoral contact lookup failed with status:', response.status)
+  if (!profileResponse.ok) {
+    console.error('Pastoral profile fallback lookup failed with status:', profileResponse.status)
     throw new HttpError(502, 'Pastoral contacts could not be loaded.')
   }
-  const rows = await response.json()
+  const rows = await profileResponse.json()
   const contacts = [
     { role: 'admin', title: 'Senior pastor' },
     { role: 'pastoral_team', title: 'Assistant pastor' },
   ]
   return contacts.map((contact) => {
-    const profile = rows.find((row) => row.role === contact.role)
+    const assignedProfile = contact.role === 'admin'
+      ? seniorPastor?.profile
+      : assistantPastor?.profile
+    const profile = assignedProfile || rows.find((row) => row.role === contact.role)
     return {
       key: contact.role === 'admin' ? 'senior-pastor' : 'assistant-pastor',
       title: contact.title,

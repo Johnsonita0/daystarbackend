@@ -184,6 +184,47 @@ create unique index if not exists pastoral_team_one_department_idx
   on main.departments ((lower(btrim(name))))
   where lower(btrim(name)) = 'pastoral team';
 
+do $$
+declare
+  pastoral_department_id uuid;
+  senior_pastor_profile_id uuid;
+begin
+  select id
+  into pastoral_department_id
+  from main.departments
+  where lower(btrim(name)) = 'pastoral team'
+  order by created_at asc, id asc
+  limit 1;
+
+  if pastoral_department_id is not null then
+    select membership.profile_id
+    into senior_pastor_profile_id
+    from main.department_memberships as membership
+    join main.user_profiles as profile on profile.id = membership.profile_id
+    where membership.department_id = pastoral_department_id
+      and membership.position = 'senior_pastor'
+      and profile.status = 'active'
+    order by
+      (coalesce(btrim(profile.phone), '') <> '') desc,
+      membership.created_at asc,
+      membership.profile_id asc
+    limit 1;
+
+    if senior_pastor_profile_id is not null then
+      update main.department_memberships
+      set position = 'member'
+      where department_id = pastoral_department_id
+        and position = 'senior_pastor'
+        and profile_id <> senior_pastor_profile_id;
+    end if;
+  end if;
+end;
+$$;
+
+create unique index if not exists pastoral_team_one_senior_pastor_idx
+  on main.department_memberships (department_id)
+  where position = 'senior_pastor';
+
 insert into main.department_memberships (department_id, profile_id, position)
 select
   department.id,
@@ -199,6 +240,12 @@ cross join lateral (
   limit 1
 ) as pastor
 where lower(department.name) = 'pastoral team'
+  and not exists (
+    select 1
+    from main.department_memberships as existing
+    where existing.department_id = department.id
+      and existing.position = 'senior_pastor'
+  )
 on conflict (department_id, profile_id) do update
   set position = excluded.position;
 
