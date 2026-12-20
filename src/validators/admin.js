@@ -150,7 +150,7 @@ export function validateMemberAccount(body) {
   const email = normalizeEmail(body.email)
   const phone = normalizeEditablePhone(body.phone)
   requireContact(email, phone)
-  if (!['member', 'worker', 'assistant_pastor'].includes(body.role || 'member')) {
+  if (!['member', 'worker', 'pastoral_team'].includes(body.role || 'member')) {
     throw new HttpError(400, 'Choose a supported account role.')
   }
   return {
@@ -188,7 +188,7 @@ export function validateMemberApplicationDecision(body) {
   if (!['approve', 'reject'].includes(body.decision)) {
     throw new HttpError(400, 'Choose approve or reject for the membership application.')
   }
-  if (body.role !== undefined && !['member', 'worker', 'assistant_pastor'].includes(body.role)) {
+  if (body.role !== undefined && !['member', 'worker', 'pastoral_team'].includes(body.role)) {
     throw new HttpError(400, 'Choose a supported account role.')
   }
   return { decision: body.decision, role: body.role || 'member' }
@@ -289,7 +289,7 @@ export function validateUuid(value, field = 'ID') {
 
 export function validateMemberUpdate(body) {
   const displayName = requiredText(normalizeDisplayName(body.displayName), 'Display name', 80)
-  if (!['member', 'worker', 'assistant_pastor'].includes(body.role)) {
+  if (!['member', 'worker', 'pastoral_team'].includes(body.role)) {
     throw new HttpError(400, 'Choose a supported account role.')
   }
   if (!['active', 'suspended'].includes(body.status)) {

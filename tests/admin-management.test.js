@@ -21,7 +21,7 @@ import {
   updateAdminLiveStream,
 } from '../src/services/admin-management.js'
 
-test('member updates permit member, worker, and assistant pastor roles', () => {
+test('member updates permit member, worker, and pastoral team roles', () => {
   const changes = validateMemberUpdate({
     displayName: '  Alex Daystar ',
     role: 'worker',
@@ -34,9 +34,9 @@ test('member updates permit member, worker, and assistant pastor roles', () => {
   assert.doesNotThrow(() => new Date(changes.updated_at).toISOString())
   assert.equal(validateMemberUpdate({
     displayName: 'Alex',
-    role: 'assistant_pastor',
+    role: 'pastoral_team',
     status: 'active',
-  }).role, 'assistant_pastor')
+  }).role, 'pastoral_team')
   assert.throws(
     () => validateMemberUpdate({ displayName: 'Alex', role: 'admin', status: 'active' }),
     /supported account role/,

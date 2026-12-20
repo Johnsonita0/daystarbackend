@@ -8,7 +8,7 @@ create table if not exists main.user_profiles (
   phone text unique,
   email text unique,
   avatar_url text,
-  role text not null default 'member' check (role in ('admin', 'assistant_pastor', 'worker', 'member')),
+  role text not null default 'member' check (role in ('admin', 'pastoral_team', 'worker', 'member')),
   status text not null default 'pending',
   must_change_password boolean not null default false,
   created_at timestamptz not null default now(),
@@ -149,7 +149,7 @@ begin
   if p_actor_id is null or not exists (
     select 1
     from main.user_profiles
-    where id = p_actor_id and role in ('admin', 'assistant_pastor') and status = 'active'
+    where id = p_actor_id and role in ('admin', 'pastoral_team') and status = 'active'
   ) then
     raise exception 'Administrator access is required.'
       using errcode = '42501';

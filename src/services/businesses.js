@@ -80,7 +80,7 @@ async function listPastoralContacts() {
   const response = await supabaseRestRequest('user_profiles', {
     query: {
       select: 'display_name,phone,role',
-      role: 'in.(admin,assistant_pastor)',
+      role: 'in.(admin,pastoral_team)',
       status: 'eq.active',
       order: 'role.asc',
     },
@@ -92,7 +92,7 @@ async function listPastoralContacts() {
   const rows = await response.json()
   const contacts = [
     { role: 'admin', title: 'Senior pastor' },
-    { role: 'assistant_pastor', title: 'Assistant pastor' },
+    { role: 'pastoral_team', title: 'Assistant pastor' },
   ]
   return contacts.map((contact) => {
     const profile = rows.find((row) => row.role === contact.role)

@@ -203,7 +203,7 @@ as $$
     where profile.id = p_profile_id
       and profile.status = 'active'
       and profile.must_change_password = false
-      and profile.role in ('admin', 'assistant_pastor')
+      and profile.role in ('admin', 'pastoral_team')
   ) or exists (
     select 1
     from main.department_memberships as membership

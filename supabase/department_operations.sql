@@ -9,7 +9,7 @@ begin
   if not exists (
     select 1
     from main.user_profiles
-    where role = 'admin' and status = 'active'
+    where role in ('admin', 'pastoral_team') and status = 'active'
   ) then
     raise exception 'An active administrator is required to seed departments.';
   end if;
@@ -57,7 +57,7 @@ from seed
 cross join lateral (
   select id
   from main.user_profiles
-  where role = 'admin' and status = 'active'
+  where role in ('admin', 'pastoral_team') and status = 'active'
   order by created_at asc
   limit 1
 ) as admin

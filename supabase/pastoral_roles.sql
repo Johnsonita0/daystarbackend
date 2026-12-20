@@ -5,7 +5,7 @@ alter table main.user_profiles
 
 alter table main.user_profiles
   add constraint user_profiles_role_check
-  check (role in ('admin', 'assistant_pastor', 'worker', 'member'));
+  check (role in ('admin', 'pastoral_team', 'worker', 'member'));
 
 alter table main.department_memberships
   drop constraint if exists department_memberships_position_check;
@@ -110,7 +110,7 @@ from main.departments as department
 cross join lateral (
   select id
   from main.user_profiles
-  where role = 'assistant_pastor'
+  where role = 'pastoral_team'
     and status = 'active'
   order by created_at asc
   limit 1
@@ -131,7 +131,7 @@ as $$
     where profile.id = p_profile_id
       and profile.status = 'active'
       and profile.must_change_password = false
-      and profile.role in ('admin', 'assistant_pastor')
+      and profile.role in ('admin', 'pastoral_team')
   ) or exists (
     select 1
     from main.department_memberships as membership
@@ -146,5 +146,7 @@ $$;
 
 revoke all on function main.can_publish_service_photos(uuid) from public, anon, authenticated;
 grant execute on function main.can_publish_service_photos(uuid) to service_role;
+
+notify pgrst, 'reload schema';
 
 commit;

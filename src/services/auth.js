@@ -119,7 +119,7 @@ async function getProfile(userId, accessToken) {
   }
 
   const profile = profiles[0]
-  if (!profile || !['admin', 'assistant_pastor', 'worker', 'member'].includes(profile.role)) {
+  if (!profile || !['admin', 'pastoral_team', 'worker', 'member'].includes(profile.role)) {
     throw new HttpError(403, 'Your Daystar role is not set up. Contact the parish administrator.')
   }
   if (profile.status === 'pending') {

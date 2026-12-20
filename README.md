@@ -144,12 +144,12 @@ private PIN hash table. PINs are salted and hashed by the backend; only the
 service role can read or update PIN records. The migration must be applied
 before users complete first-login password setup.
 
-Before deploying the Senior Pastor, Assistant Pastor, and Pastoral Team
-department features, run `supabase/pastoral_roles.sql` after
+Before deploying the Senior Pastor and Pastoral Team department features, run
+`supabase/pastoral_roles.sql` after
 `supabase/admin_management.sql` and `supabase/department_operations.sql`.
-The migration adds the Assistant Pastor role, adds the Assistant department
+The migration adds the Pastoral Team account role, adds the Assistant department
 position, creates the Pastoral Team department, and assigns the active Senior
-Pastor as Head and the active Assistant Pastor as Assistant.
+Pastor as Head and the active Pastoral Team account as Assistant.
 
 Run `supabase/password_setup_links.sql` in the Supabase SQL Editor before
 deploying password setup links. Welcome emails contain a single-use link that

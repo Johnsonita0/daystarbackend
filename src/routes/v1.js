@@ -268,7 +268,7 @@ export async function handleV1Route(request, response, requestUrl) {
     const result = await dispatchPushNotification([user.id], {
       title: 'Daystar notifications are working',
       body: 'This test notification reached this device.',
-      url: ['admin', 'assistant_pastor'].includes(user.role) ? '/admin/' : user.role === 'worker' ? '/app/workers/' : '/app/',
+      url: ['admin', 'pastoral_team'].includes(user.role) ? '/admin/' : user.role === 'worker' ? '/app/workers/' : '/app/',
       tag: 'daystar-test',
     })
     sendJson(response, 200, { data: result })
@@ -638,7 +638,7 @@ export async function handleV1Route(request, response, requestUrl) {
 
   if (requestUrl.pathname === '/api/v1/birthdays/today' && request.method === 'GET') {
     const user = await requireAuthenticatedUser(request)
-    if (!['member', 'worker', 'admin', 'assistant_pastor'].includes(user.role)) {
+    if (!['member', 'worker', 'admin', 'pastoral_team'].includes(user.role)) {
       throw new HttpError(403, 'Birthday celebrations are available to signed-in parish users.')
     }
     sendJson(response, 200, { data: await listTodayBirthdayCelebrants() })
