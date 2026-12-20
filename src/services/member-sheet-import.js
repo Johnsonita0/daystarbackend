@@ -489,9 +489,13 @@ export async function getOwnMemberFormSubmission(profileId) {
   }
 }
 
-export async function getAdminMemberDetails(profileId) {
+export async function getAdminMemberDetails(profileId, options = {}) {
   const submissionResult = await getOwnMemberFormSubmission(profileId)
-  const [membershipResult, reportResult, prayerResult] = await Promise.allSettled([
+  const page = Math.max(1, Number(options.page) || 1)
+  const limit = Math.min(25, Math.max(5, Number(options.limit) || 10))
+  const from = (page - 1) * limit
+  const to = from + limit
+  const [membershipResult, reportResult, prayerResult, sessionResult] = await Promise.allSettled([
     supabaseRestRequest('department_memberships', {
       query: {
         select: 'id,position,created_at,department:departments(id,name)',
@@ -515,22 +519,41 @@ export async function getAdminMemberDetails(profileId) {
         limit: '20',
       },
     }),
+    supabaseRestRequest('member_activity_sessions', {
+      query: {
+        select: 'id,started_at,ended_at,last_seen_at,duration_seconds,current_page,visited_pages,location,ip_address,user_agent,device_type,browser,operating_system,end_reason',
+        profile_id: `eq.${profileId}`,
+        order: 'started_at.desc',
+        limit: String(limit + 1),
+        offset: String(from),
+      },
+    }),
   ])
 
   let memberships = []
   let reports = []
   let requests = []
+  let sessions = []
   if (membershipResult.status === 'fulfilled') memberships = await readJson(membershipResult.value, 'Department history could not be loaded.')
   if (reportResult.status === 'fulfilled') reports = await readJson(reportResult.value, 'Evangelism reports could not be loaded.')
   if (prayerResult.status === 'fulfilled' && prayerResult.value.ok) {
     requests = await readJson(prayerResult.value, 'Prayer requests could not be loaded.')
   }
+  if (sessionResult.status === 'fulfilled' && sessionResult.value.ok) {
+    const sessionRows = await readJson(sessionResult.value, 'Member activity history could not be loaded.')
+    sessions = sessionRows
+  }
+  const hasMoreSessions = sessions.length > limit
+  if (hasMoreSessions) sessions = sessions.slice(0, limit)
 
   return {
     submission: submissionResult.submission,
     memberships: Array.isArray(memberships) ? memberships : [],
     reports: Array.isArray(reports) ? reports : [],
     prayerRequests: Array.isArray(requests) ? requests : [],
+    activitySessions: Array.isArray(sessions) ? sessions : [],
+    activityPage: page,
+    activityHasMore: hasMoreSessions,
   }
 }
 

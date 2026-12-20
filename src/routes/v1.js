@@ -158,6 +158,10 @@ import {
   listPrayerRequests,
   updatePrayerRequest,
 } from '../services/prayer-requests.js'
+import {
+  heartbeatMemberActivitySession,
+  startMemberActivitySession,
+} from '../services/member-activity.js'
 
 export async function handleV1Route(request, response, requestUrl) {
   if (requestUrl.pathname === '/api/v1/prayer-requests') {
@@ -378,6 +382,22 @@ export async function handleV1Route(request, response, requestUrl) {
     if (!token) throw new HttpError(401, 'Sign in is required.')
     await signOut(token)
     sendJson(response, 200, { data: { signedOut: true } })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/activity/session' && request.method === 'POST') {
+    const user = await requireAuthenticatedUser(request)
+    sendJson(response, 201, {
+      data: await startMemberActivitySession(user.id, await readJsonBody(request), request),
+    })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/activity/session/heartbeat' && request.method === 'POST') {
+    const user = await requireAuthenticatedUser(request)
+    sendJson(response, 200, {
+      data: await heartbeatMemberActivitySession(user.id, await readJsonBody(request)),
+    })
     return
   }
 
@@ -1052,7 +1072,12 @@ export async function handleV1Route(request, response, requestUrl) {
   if (adminMemberDetails && ['GET', 'PATCH'].includes(request.method)) {
     await requireRole(request, 'admin')
     if (request.method === 'GET') {
-      sendJson(response, 200, { data: await getAdminMemberDetails(adminMemberDetails[1]) })
+      sendJson(response, 200, {
+        data: await getAdminMemberDetails(adminMemberDetails[1], {
+          page: requestUrl.searchParams.get('activityPage') || '1',
+          limit: requestUrl.searchParams.get('activityLimit') || '10',
+        }),
+      })
     } else {
       sendJson(response, 200, {
         data: await updateOwnMemberFormSubmission(adminMemberDetails[1], await readJsonBody(request, 128 * 1024)),
