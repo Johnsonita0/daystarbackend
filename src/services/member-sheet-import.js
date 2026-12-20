@@ -489,6 +489,51 @@ export async function getOwnMemberFormSubmission(profileId) {
   }
 }
 
+export async function getAdminMemberDetails(profileId) {
+  const submissionResult = await getOwnMemberFormSubmission(profileId)
+  const [membershipResult, reportResult, prayerResult] = await Promise.allSettled([
+    supabaseRestRequest('department_memberships', {
+      query: {
+        select: 'id,position,created_at,department:departments(id,name)',
+        profile_id: `eq.${profileId}`,
+        order: 'created_at.desc',
+      },
+    }),
+    supabaseRestRequest('evangelism_reports', {
+      query: {
+        select: 'id,week_start,no_activity,outreach_date,location,people_contacted,first_time_decisions,follow_ups,notes,status,admin_note,submitted_at,updated_at',
+        profile_id: `eq.${profileId}`,
+        order: 'week_start.desc',
+        limit: '20',
+      },
+    }),
+    supabaseRestRequest('prayer_requests', {
+      query: {
+        select: 'id,request,is_anonymous,status,prayer_note,prayed_at,created_at,updated_at',
+        profile_id: `eq.${profileId}`,
+        order: 'created_at.desc',
+        limit: '20',
+      },
+    }),
+  ])
+
+  let memberships = []
+  let reports = []
+  let requests = []
+  if (membershipResult.status === 'fulfilled') memberships = await readJson(membershipResult.value, 'Department history could not be loaded.')
+  if (reportResult.status === 'fulfilled') reports = await readJson(reportResult.value, 'Evangelism reports could not be loaded.')
+  if (prayerResult.status === 'fulfilled' && prayerResult.value.ok) {
+    requests = await readJson(prayerResult.value, 'Prayer requests could not be loaded.')
+  }
+
+  return {
+    submission: submissionResult.submission,
+    memberships: Array.isArray(memberships) ? memberships : [],
+    reports: Array.isArray(reports) ? reports : [],
+    prayerRequests: Array.isArray(requests) ? requests : [],
+  }
+}
+
 export async function updateOwnMemberFormSubmission(profileId, body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     throw new HttpError(400, 'Profile details must be an object.')

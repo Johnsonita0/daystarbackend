@@ -135,6 +135,7 @@ import {
 } from '../services/offering.js'
 import { getPublicRealtimeConfig, getSupabaseConfig } from '../services/supabase.js'
 import {
+  getAdminMemberDetails,
   getOwnMemberFormSubmission,
   importGoogleSheetMembers,
   sendImportedMemberWelcomeEmails,
@@ -1042,6 +1043,21 @@ export async function handleV1Route(request, response, requestUrl) {
         requestUrl.searchParams.get('limit') || '30',
       ),
     })
+    return
+  }
+
+  const adminMemberDetails = requestUrl.pathname.match(
+    /^\/api\/v1\/admin\/members\/([0-9a-f-]{36})\/details$/i,
+  )
+  if (adminMemberDetails && ['GET', 'PATCH'].includes(request.method)) {
+    await requireRole(request, 'admin')
+    if (request.method === 'GET') {
+      sendJson(response, 200, { data: await getAdminMemberDetails(adminMemberDetails[1]) })
+    } else {
+      sendJson(response, 200, {
+        data: await updateOwnMemberFormSubmission(adminMemberDetails[1], await readJsonBody(request, 128 * 1024)),
+      })
+    }
     return
   }
 
