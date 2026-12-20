@@ -60,7 +60,7 @@ async function getMembership(departmentId, profileId, message = 'Department memb
 
 async function requireDepartmentHead(departmentId, actorId) {
   const membership = await getMembership(departmentId, actorId, 'Your department access could not be checked.')
-  if (membership?.position !== 'head') {
+  if (!['head', 'senior_pastor'].includes(membership?.position)) {
     throw new HttpError(403, 'Head of this department access is required.')
   }
 }
@@ -72,7 +72,7 @@ export async function listManagedDepartments(actorId) {
         ? 'department:departments(id,name,description,menu_items)'
         : 'department:departments(id,name,description)',
       profile_id: `eq.${actorId}`,
-      position: 'eq.head',
+      position: 'in.(head,senior_pastor)',
       order: 'created_at.asc',
     },
   })
@@ -239,14 +239,24 @@ export async function reviewWorkerAffiliationRequest(requestId, decision, actorI
 export async function updateManagedDepartmentMember(departmentId, profileId, position, actorId) {
   const validDepartmentId = validateUuid(departmentId, 'Department ID')
   const validProfileId = validateUuid(profileId, 'Member ID')
-  if (!['member', 'assistant', 'executive'].includes(position)) {
-    throw new HttpError(400, 'A department head can assign only Member, Assistant, or Executive positions.')
+  if (![
+    'member',
+    'assistant',
+    'executive',
+    'assistant_pastor',
+    'deacon',
+    'deaconess',
+    'secretary',
+    'financial_secretary',
+    'treasurer',
+  ].includes(position)) {
+    throw new HttpError(400, 'Choose a valid department member position.')
   }
   await requireDepartmentHead(validDepartmentId, actorId)
   const membership = await getMembership(validDepartmentId, validProfileId)
   if (!membership) throw new HttpError(404, 'That member is not in this department.')
-  if (membership.position === 'head') {
-    throw new HttpError(403, 'Only an administrator can change a department head.')
+  if (['head', 'senior_pastor'].includes(membership.position)) {
+    throw new HttpError(403, 'Only an administrator can change the department head.')
   }
 
   const response = await supabaseRestRequest('department_memberships', {
@@ -271,7 +281,7 @@ export async function removeManagedDepartmentMember(departmentId, profileId, act
   await requireDepartmentHead(validDepartmentId, actorId)
   const membership = await getMembership(validDepartmentId, validProfileId)
   if (!membership) throw new HttpError(404, 'That member is not in this department.')
-  if (membership.position === 'head') {
+  if (['head', 'senior_pastor'].includes(membership.position)) {
     throw new HttpError(403, 'Only an administrator can remove a department head.')
   }
 

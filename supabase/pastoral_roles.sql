@@ -12,7 +12,19 @@ alter table main.department_memberships
 
 alter table main.department_memberships
   add constraint department_memberships_position_check
-  check (position in ('head', 'assistant', 'executive', 'member'));
+  check (position in (
+    'head',
+    'assistant',
+    'executive',
+    'member',
+    'senior_pastor',
+    'assistant_pastor',
+    'deacon',
+    'deaconess',
+    'secretary',
+    'financial_secretary',
+    'treasurer'
+  ));
 
 create or replace function main.assign_department_member(
   p_department_id uuid,
@@ -25,8 +37,20 @@ security definer
 set search_path = ''
 as $$
 begin
-  if p_position is null or p_position not in ('head', 'assistant', 'executive', 'member') then
-    raise exception 'Choose Head, Assistant, Executive, or Member for the department position.'
+  if p_position is null or p_position not in (
+    'head',
+    'assistant',
+    'executive',
+    'member',
+    'senior_pastor',
+    'assistant_pastor',
+    'deacon',
+    'deaconess',
+    'secretary',
+    'financial_secretary',
+    'treasurer'
+  ) then
+    raise exception 'Choose a valid department position.'
       using errcode = '22023';
   end if;
 
@@ -48,11 +72,11 @@ begin
       using errcode = '23514';
   end if;
 
-  if p_position = 'head' then
+  if p_position in ('head', 'senior_pastor') then
     update main.department_memberships
     set position = 'member'
     where department_id = p_department_id
-      and position = 'head'
+      and position = p_position
       and profile_id <> p_profile_id;
   end if;
 
@@ -87,7 +111,7 @@ insert into main.department_memberships (department_id, profile_id, position)
 select
   department.id,
   pastor.id,
-  'head'
+  'senior_pastor'
 from main.departments as department
 cross join lateral (
   select id
@@ -105,7 +129,7 @@ insert into main.department_memberships (department_id, profile_id, position)
 select
   department.id,
   assistant.id,
-  'assistant'
+  'assistant_pastor'
 from main.departments as department
 cross join lateral (
   select id

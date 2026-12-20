@@ -147,9 +147,11 @@ before users complete first-login password setup.
 Before deploying the Senior Pastor and Pastoral Team department features, run
 `supabase/pastoral_roles.sql` after
 `supabase/admin_management.sql` and `supabase/department_operations.sql`.
-The migration adds the Pastoral Team account role, adds the Assistant department
-position, creates the Pastoral Team department, and assigns the active Senior
-Pastor as Head and the active Pastoral Team account as Assistant.
+The migration adds the Pastoral Team account role, adds the Senior Pastor,
+Assistant Pastor, Deacon, Deaconess, Secretary, Financial Secretary, and
+Treasurer department positions, creates the Pastoral Team department, and
+assigns the active Senior Pastor as Senior Pastor and the active Pastoral Team
+account as Assistant Pastor.
 
 Before deploying inventory and parish finance, run
 `supabase/inventory_finance.sql` after `supabase/pastoral_roles.sql`. It creates

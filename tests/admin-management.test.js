@@ -200,11 +200,18 @@ test('admin PIN updates store a salted hash rather than the PIN itself', async (
   }
 })
 
-test('department positions include head, assistant, executive, and member', () => {
+test('department positions include generic and pastoral roles', () => {
   assert.equal(validateDepartmentPosition('head'), 'head')
   assert.equal(validateDepartmentPosition('assistant'), 'assistant')
   assert.equal(validateDepartmentPosition('executive'), 'executive')
-  assert.throws(() => validateDepartmentPosition('admin'), /Choose Head, Assistant, Executive, or Member/)
+  assert.equal(validateDepartmentPosition('senior_pastor'), 'senior_pastor')
+  assert.equal(validateDepartmentPosition('assistant_pastor'), 'assistant_pastor')
+  assert.equal(validateDepartmentPosition('deacon'), 'deacon')
+  assert.equal(validateDepartmentPosition('deaconess'), 'deaconess')
+  assert.equal(validateDepartmentPosition('secretary'), 'secretary')
+  assert.equal(validateDepartmentPosition('financial_secretary'), 'financial_secretary')
+  assert.equal(validateDepartmentPosition('treasurer'), 'treasurer')
+  assert.throws(() => validateDepartmentPosition('admin'), /Choose a valid department position/)
 })
 
 test('admin department assignments use the atomic membership RPC', async (t) => {

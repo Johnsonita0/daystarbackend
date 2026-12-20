@@ -353,8 +353,20 @@ export function validateDepartmentMenuItems(value) {
 }
 
 export function validateDepartmentPosition(value) {
-  if (!['head', 'assistant', 'executive', 'member'].includes(value)) {
-    throw new HttpError(400, 'Choose Head, Assistant, Executive, or Member for the department position.')
+  if (![
+    'head',
+    'assistant',
+    'executive',
+    'member',
+    'senior_pastor',
+    'assistant_pastor',
+    'deacon',
+    'deaconess',
+    'secretary',
+    'financial_secretary',
+    'treasurer',
+  ].includes(value)) {
+    throw new HttpError(400, 'Choose a valid department position.')
   }
   return value
 }

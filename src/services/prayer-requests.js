@@ -124,7 +124,18 @@ export async function getPrayerDepartmentAccess(user) {
   const membership = rows.find((row) => String(row.department?.name || '').toLowerCase() === 'prayer')
   if (!membership) return { canManage: false, departmentId: null }
   return {
-    canManage: ['head', 'executive', 'member'].includes(membership.position),
+    canManage: [
+      'head',
+      'senior_pastor',
+      'executive',
+      'member',
+      'assistant_pastor',
+      'deacon',
+      'deaconess',
+      'secretary',
+      'financial_secretary',
+      'treasurer',
+    ].includes(membership.position),
     departmentId: membership.department.id,
   }
 }

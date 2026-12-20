@@ -235,7 +235,7 @@ export async function createCommunityMessage(roomId, body, actor) {
 export async function removeCommunityMessage(roomId, messageId, actor) {
   const room = await getRoom(roomId)
   const membership = await requireRoomAccess(room, actor)
-  if (!isAdminRole(actor.role) && !(room.kind === 'department' && membership?.position === 'head')) {
+  if (!isAdminRole(actor.role) && !(room.kind === 'department' && ['head', 'senior_pastor'].includes(membership?.position))) {
     throw new HttpError(403, 'Only an administrator or department head can remove messages in this room.')
   }
   const validMessageId = validateUuid(messageId, 'Message ID')

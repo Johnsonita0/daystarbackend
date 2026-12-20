@@ -66,9 +66,9 @@ begin
     from main.department_memberships
     where department_id = affiliation.department_id
       and profile_id = p_actor_id
-      and position = 'head'
+      and position in ('head', 'senior_pastor')
   ) then
-    raise exception 'Head of this department access is required.'
+    raise exception 'Department leadership access is required.'
       using errcode = '42501';
   end if;
 
