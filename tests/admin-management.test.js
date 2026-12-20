@@ -21,7 +21,7 @@ import {
   updateAdminLiveStream,
 } from '../src/services/admin-management.js'
 
-test('member updates permit only member or worker account roles', () => {
+test('member updates permit member, worker, and assistant pastor roles', () => {
   const changes = validateMemberUpdate({
     displayName: '  Alex Daystar ',
     role: 'worker',
@@ -32,9 +32,14 @@ test('member updates permit only member or worker account roles', () => {
   assert.equal(changes.role, 'worker')
   assert.equal(changes.status, 'active')
   assert.doesNotThrow(() => new Date(changes.updated_at).toISOString())
+  assert.equal(validateMemberUpdate({
+    displayName: 'Alex',
+    role: 'assistant_pastor',
+    status: 'active',
+  }).role, 'assistant_pastor')
   assert.throws(
     () => validateMemberUpdate({ displayName: 'Alex', role: 'admin', status: 'active' }),
-    /Choose member or worker/,
+    /supported account role/,
   )
 })
 
@@ -195,10 +200,11 @@ test('admin PIN updates store a salted hash rather than the PIN itself', async (
   }
 })
 
-test('department positions are limited to head, executive, and member', () => {
+test('department positions include head, assistant, executive, and member', () => {
   assert.equal(validateDepartmentPosition('head'), 'head')
+  assert.equal(validateDepartmentPosition('assistant'), 'assistant')
   assert.equal(validateDepartmentPosition('executive'), 'executive')
-  assert.throws(() => validateDepartmentPosition('admin'), /Choose Head, Executive, or Member/)
+  assert.throws(() => validateDepartmentPosition('admin'), /Choose Head, Assistant, Executive, or Member/)
 })
 
 test('admin department assignments use the atomic membership RPC', async (t) => {
@@ -438,7 +444,7 @@ test('membership forms require contact details and normalize submitted values', 
       email: 'ada@daystar.org',
       role: 'admin',
     }),
-    /Choose member or worker/,
+    /supported account role/,
   )
 })
 

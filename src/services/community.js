@@ -2,6 +2,7 @@ import { HttpError } from '../utils/http.js'
 import { validateUuid } from '../validators/admin.js'
 import { supabaseRestRequest } from './supabase.js'
 import { dispatchActivityNotification } from './notifications.js'
+import { isAdminRole } from '../utils/roles.js'
 
 async function readRows(response, message) {
   if (!response.ok) {
@@ -56,7 +57,7 @@ async function getDepartmentMembership(departmentId, profileId) {
 }
 
 async function requireRoomAccess(room, actor) {
-  if (actor.role === 'admin') return null
+  if (isAdminRole(actor.role)) return null
   const membership = room.kind === 'department'
     ? await getDepartmentMembership(room.department_id, actor.id)
     : await getRoomMembership(room.id, actor.id)
@@ -86,7 +87,7 @@ export async function listCommunityRooms(actor) {
     },
   })
   const rooms = await readRows(roomsResponse, 'Community rooms could not be loaded.')
-  if (actor.role === 'admin') {
+  if (isAdminRole(actor.role)) {
     return rooms.map((room) => ({
       id: room.id,
       name: room.name,
@@ -234,7 +235,7 @@ export async function createCommunityMessage(roomId, body, actor) {
 export async function removeCommunityMessage(roomId, messageId, actor) {
   const room = await getRoom(roomId)
   const membership = await requireRoomAccess(room, actor)
-  if (actor.role !== 'admin' && !(room.kind === 'department' && membership?.position === 'head')) {
+  if (!isAdminRole(actor.role) && !(room.kind === 'department' && membership?.position === 'head')) {
     throw new HttpError(403, 'Only an administrator or department head can remove messages in this room.')
   }
   const validMessageId = validateUuid(messageId, 'Message ID')

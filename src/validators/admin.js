@@ -150,8 +150,8 @@ export function validateMemberAccount(body) {
   const email = normalizeEmail(body.email)
   const phone = normalizeEditablePhone(body.phone)
   requireContact(email, phone)
-  if (!['member', 'worker'].includes(body.role || 'member')) {
-    throw new HttpError(400, 'Choose member or worker for the account role.')
+  if (!['member', 'worker', 'assistant_pastor'].includes(body.role || 'member')) {
+    throw new HttpError(400, 'Choose a supported account role.')
   }
   return {
     display_name: requiredText(normalizeDisplayName(body.displayName), 'Full name', 80),
@@ -188,8 +188,8 @@ export function validateMemberApplicationDecision(body) {
   if (!['approve', 'reject'].includes(body.decision)) {
     throw new HttpError(400, 'Choose approve or reject for the membership application.')
   }
-  if (body.role !== undefined && !['member', 'worker'].includes(body.role)) {
-    throw new HttpError(400, 'Choose member or worker for the account role.')
+  if (body.role !== undefined && !['member', 'worker', 'assistant_pastor'].includes(body.role)) {
+    throw new HttpError(400, 'Choose a supported account role.')
   }
   return { decision: body.decision, role: body.role || 'member' }
 }
@@ -289,8 +289,8 @@ export function validateUuid(value, field = 'ID') {
 
 export function validateMemberUpdate(body) {
   const displayName = requiredText(normalizeDisplayName(body.displayName), 'Display name', 80)
-  if (!['member', 'worker'].includes(body.role)) {
-    throw new HttpError(400, 'Choose member or worker for the account role.')
+  if (!['member', 'worker', 'assistant_pastor'].includes(body.role)) {
+    throw new HttpError(400, 'Choose a supported account role.')
   }
   if (!['active', 'suspended'].includes(body.status)) {
     throw new HttpError(400, 'Choose active or suspended for the account status.')
@@ -353,8 +353,8 @@ export function validateDepartmentMenuItems(value) {
 }
 
 export function validateDepartmentPosition(value) {
-  if (!['head', 'executive', 'member'].includes(value)) {
-    throw new HttpError(400, 'Choose Head, Executive, or Member for the department position.')
+  if (!['head', 'assistant', 'executive', 'member'].includes(value)) {
+    throw new HttpError(400, 'Choose Head, Assistant, Executive, or Member for the department position.')
   }
   return value
 }

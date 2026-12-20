@@ -1,6 +1,7 @@
 import { sendNotification, setVapidDetails } from 'web-push'
 import { HttpError } from '../utils/http.js'
 import { supabaseRestRequest } from './supabase.js'
+import { isAdminRole } from '../utils/roles.js'
 
 const allowedPushHosts = [
   (hostname) => hostname === 'fcm.googleapis.com',
@@ -159,7 +160,7 @@ export async function sendPushNotification(profileIds, notification) {
         keys: { p256dh: subscription.p256dh, auth: subscription.auth },
       }, JSON.stringify({
         ...notification,
-        url: subscription.profile?.role === 'admin'
+        url: isAdminRole(subscription.profile?.role)
           ? '/admin/'
           : subscription.profile?.role === 'worker'
             ? '/app/workers/'

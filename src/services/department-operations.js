@@ -239,8 +239,8 @@ export async function reviewWorkerAffiliationRequest(requestId, decision, actorI
 export async function updateManagedDepartmentMember(departmentId, profileId, position, actorId) {
   const validDepartmentId = validateUuid(departmentId, 'Department ID')
   const validProfileId = validateUuid(profileId, 'Member ID')
-  if (!['member', 'executive'].includes(position)) {
-    throw new HttpError(400, 'A department head can assign only Member or Executive positions.')
+  if (!['member', 'assistant', 'executive'].includes(position)) {
+    throw new HttpError(400, 'A department head can assign only Member, Assistant, or Executive positions.')
   }
   await requireDepartmentHead(validDepartmentId, actorId)
   const membership = await getMembership(validDepartmentId, validProfileId)

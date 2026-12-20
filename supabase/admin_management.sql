@@ -144,7 +144,7 @@ create table if not exists main.department_memberships (
   department_id uuid not null references main.departments (id) on delete cascade,
   profile_id uuid not null references main.user_profiles (id) on delete cascade,
   position text not null default 'member'
-    check (position in ('head', 'executive', 'member')),
+    check (position in ('head', 'assistant', 'executive', 'member')),
   created_at timestamptz not null default now(),
   unique (department_id, profile_id)
 );
@@ -203,7 +203,7 @@ as $$
     where profile.id = p_profile_id
       and profile.status = 'active'
       and profile.must_change_password = false
-      and profile.role = 'admin'
+      and profile.role in ('admin', 'assistant_pastor')
   ) or exists (
     select 1
     from main.department_memberships as membership

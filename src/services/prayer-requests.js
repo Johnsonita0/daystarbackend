@@ -1,6 +1,7 @@
 import { HttpError } from '../utils/http.js'
 import { supabaseRestRequest } from './supabase.js'
 import { dispatchActivityNotification } from './notifications.js'
+import { isAdminRole } from '../utils/roles.js'
 
 async function readRows(response, message) {
   if (!response.ok) {
@@ -109,7 +110,7 @@ export async function createPrayerRequest(profileId, body) {
 }
 
 export async function getPrayerDepartmentAccess(user) {
-  if (user.role === 'admin') return { canManage: true, departmentId: null }
+  if (isAdminRole(user.role)) return { canManage: true, departmentId: null }
   if (!['member', 'worker'].includes(user.role)) return { canManage: false, departmentId: null }
 
   const response = await supabaseRestRequest('department_memberships', {

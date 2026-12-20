@@ -11,8 +11,8 @@ security definer
 set search_path = ''
 as $$
 begin
-  if p_position is null or p_position not in ('head', 'executive', 'member') then
-    raise exception 'Choose Head, Executive, or Member for the department position.'
+  if p_position is null or p_position not in ('head', 'assistant', 'executive', 'member') then
+    raise exception 'Choose Head, Assistant, Executive, or Member for the department position.'
       using errcode = '22023';
   end if;
 

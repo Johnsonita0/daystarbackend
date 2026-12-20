@@ -27,6 +27,7 @@ import { dispatchPushNotification, dispatchPushNotificationToAll } from './push-
 import { validateNewPassword } from '../validators/auth.js'
 import { setAdminLockPin } from './lock-screen.js'
 import { sendBulkSmsNigeria } from './bulk-sms-nigeria.js'
+import { isAdminRole } from '../utils/roles.js'
 
 const profileFields = 'id,display_name,phone,email,worker_id,avatar_url,birth_date,role,status,must_change_password,created_at,updated_at'
 const publicContentTypes = new Set(['sermon', 'sunday_school', 'devotional', 'announcement'])
@@ -902,7 +903,7 @@ export async function stopLiveStream(actor) {
   if (actor.mustChangePassword) {
     throw new HttpError(403, 'Set a new password before accessing your Daystar workspace.')
   }
-  if (actor.role !== 'admin') {
+  if (!isAdminRole(actor.role)) {
     if (!['member', 'worker'].includes(actor.role)) {
       throw new HttpError(403, 'You do not have permission to stop the live stream.')
     }

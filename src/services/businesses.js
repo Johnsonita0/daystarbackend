@@ -67,11 +67,42 @@ export async function listBusinesses({ search = '', category = '', limit = 50 } 
 }
 
 export async function getDashboard() {
-  const [dashboard, businesses] = await Promise.all([
+  const [dashboard, businesses, pastoralContacts] = await Promise.all([
     readJson(dashboardFile),
     listBusinesses({ limit: 3 }),
+    listPastoralContacts(),
   ])
-  return { ...dashboard, businesses }
+  return { ...dashboard, businesses, pastoralContacts }
+}
+
+async function listPastoralContacts() {
+  if (!hasSupabaseDataConfig()) return []
+  const response = await supabaseRestRequest('user_profiles', {
+    query: {
+      select: 'display_name,phone,role',
+      role: 'in.(admin,assistant_pastor)',
+      status: 'eq.active',
+      order: 'role.asc',
+    },
+  })
+  if (!response.ok) {
+    console.error('Pastoral contact lookup failed with status:', response.status)
+    throw new HttpError(502, 'Pastoral contacts could not be loaded.')
+  }
+  const rows = await response.json()
+  const contacts = [
+    { role: 'admin', title: 'Senior pastor' },
+    { role: 'assistant_pastor', title: 'Assistant pastor' },
+  ]
+  return contacts.map((contact) => {
+    const profile = rows.find((row) => row.role === contact.role)
+    return {
+      key: contact.role === 'admin' ? 'senior-pastor' : 'assistant-pastor',
+      title: contact.title,
+      name: profile?.display_name || contact.title,
+      phone: profile?.phone || '',
+    }
+  })
 }
 
 export async function listAdvertisements() {

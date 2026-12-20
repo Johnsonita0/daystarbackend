@@ -43,6 +43,19 @@ test('department members without Head position cannot edit the roster', async ()
     )
     assert.equal(requestCount(), 1)
   })
+
+})
+
+test('a department Head can assign an Assistant position', async () => {
+  await withSupabaseResponses([
+    [{ position: 'head' }],
+    [{ position: 'member' }],
+    [{ id: 'membership-id', position: 'assistant' }],
+  ], async (requestCount) => {
+    const result = await updateManagedDepartmentMember(departmentId, targetId, 'assistant', actorId)
+    assert.equal(result.position, 'assistant')
+    assert.equal(requestCount(), 3)
+  })
 })
 
 test('a Head cannot remove another department Head', async () => {
