@@ -151,6 +151,13 @@ The migration adds the Pastoral Team account role, adds the Assistant department
 position, creates the Pastoral Team department, and assigns the active Senior
 Pastor as Head and the active Pastoral Team account as Assistant.
 
+Before deploying inventory and parish finance, run
+`supabase/inventory_finance.sql` after `supabase/pastoral_roles.sql`. It creates
+the inventory item, update, requisition, and finance entry tables. Workers
+submit inventory updates and requisitions; Senior Pastor and Pastoral Team
+accounts review requests with comments. Senior Pastor and Pastoral Team
+accounts can also submit requisitions and manage the income/expense report.
+
 Run `supabase/password_setup_links.sql` in the Supabase SQL Editor before
 deploying password setup links. Welcome emails contain a single-use link that
 expires after three days; only its SHA-256 hash is stored. The privately shared

@@ -162,8 +162,88 @@ import {
   heartbeatMemberActivitySession,
   startMemberActivitySession,
 } from '../services/member-activity.js'
+import {
+  createFinanceEntry,
+  createInventoryItem,
+  createInventoryRequisition,
+  createInventoryUpdate,
+  listFinanceEntries,
+  listInventory,
+  reviewInventoryRequisition,
+  reviewInventoryUpdate,
+  sendFinanceReport,
+} from '../services/inventory.js'
 
 export async function handleV1Route(request, response, requestUrl) {
+  if (requestUrl.pathname === '/api/v1/inventory' && request.method === 'GET') {
+    const user = await requireAuthenticatedUser(request)
+    if (!['worker', 'admin', 'pastoral_team'].includes(user.role)) {
+      throw new HttpError(403, 'Inventory is available to workers and pastoral leadership.')
+    }
+    sendJson(response, 200, { data: await listInventory(user) })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/inventory/items' && request.method === 'POST') {
+    const admin = await requireRole(request, 'admin')
+    sendJson(response, 201, { data: await createInventoryItem(await readJsonBody(request), admin.id) })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/inventory/updates' && request.method === 'POST') {
+    const user = await requireAuthenticatedUser(request)
+    if (user.role !== 'worker') throw new HttpError(403, 'Only workers can submit inventory updates.')
+    sendJson(response, 201, { data: await createInventoryUpdate(await readJsonBody(request), user.id) })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/inventory/requisitions' && request.method === 'POST') {
+    const user = await requireAuthenticatedUser(request)
+    if (!['worker', 'admin', 'pastoral_team'].includes(user.role)) {
+      throw new HttpError(403, 'Inventory requisitions are available to workers and pastoral leadership.')
+    }
+    sendJson(response, 201, { data: await createInventoryRequisition(await readJsonBody(request), user.id) })
+    return
+  }
+
+  const inventoryUpdate = requestUrl.pathname.match(
+    /^\/api\/v1\/inventory\/updates\/([0-9a-f-]{36})$/i,
+  )
+  if (inventoryUpdate && request.method === 'PATCH') {
+    const admin = await requireRole(request, 'admin')
+    sendJson(response, 200, {
+      data: await reviewInventoryUpdate(inventoryUpdate[1], await readJsonBody(request), admin.id),
+    })
+    return
+  }
+
+  const inventoryRequisition = requestUrl.pathname.match(
+    /^\/api\/v1\/inventory\/requisitions\/([0-9a-f-]{36})$/i,
+  )
+  if (inventoryRequisition && request.method === 'PATCH') {
+    const admin = await requireRole(request, 'admin')
+    sendJson(response, 200, {
+      data: await reviewInventoryRequisition(inventoryRequisition[1], await readJsonBody(request), admin.id),
+    })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/finance' && ['GET', 'POST'].includes(request.method)) {
+    const admin = await requireRole(request, 'admin')
+    if (request.method === 'GET') {
+      sendJson(response, 200, { data: await listFinanceEntries() })
+      return
+    }
+    sendJson(response, 201, { data: await createFinanceEntry(await readJsonBody(request), admin.id) })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/finance/send-report' && request.method === 'POST') {
+    await requireRole(request, 'admin')
+    sendJson(response, 200, { data: await sendFinanceReport(await readJsonBody(request)) })
+    return
+  }
+
   if (requestUrl.pathname === '/api/v1/prayer-requests') {
     const user = await requireAuthenticatedUser(request)
     if (request.method === 'GET') {
