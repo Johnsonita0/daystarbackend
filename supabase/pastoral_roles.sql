@@ -109,80 +109,93 @@ on conflict do nothing;
 
 do $$
 declare
-  pastoral_department_id uuid;
+  target_name text;
+  canonical_department_id uuid;
 begin
-  select id
-  into pastoral_department_id
-  from main.departments
-  where lower(btrim(name)) = 'pastoral team'
-  order by created_at asc, id asc
-  limit 1;
+  foreach target_name in array array['pastoral team', 'media']
+  loop
+    select department.id
+    into canonical_department_id
+    from main.departments as department
+    left join main.department_memberships as membership
+      on membership.department_id = department.id
+    where lower(btrim(department.name)) = target_name
+    group by department.id, department.created_at
+    order by count(membership.id) desc, department.created_at asc, department.id asc
+    limit 1;
 
-  if pastoral_department_id is not null then
-    update main.department_memberships as target
-    set position = source.position
-    from main.department_memberships as source
-    join main.departments as source_department
-      on source_department.id = source.department_id
-    where target.department_id = pastoral_department_id
-      and source.department_id <> pastoral_department_id
-      and lower(btrim(source_department.name)) = 'pastoral team'
-      and target.profile_id = source.profile_id
-      and case source.position
-        when 'senior_pastor' then 7
-        when 'assistant_pastor' then 6
-        when 'deacon' then 5
-        when 'deaconess' then 5
-        when 'secretary' then 4
-        when 'financial_secretary' then 4
-        when 'treasurer' then 4
-        when 'head' then 3
-        when 'assistant' then 2
-        when 'executive' then 2
-        else 1
-      end > case target.position
-        when 'senior_pastor' then 7
-        when 'assistant_pastor' then 6
-        when 'deacon' then 5
-        when 'deaconess' then 5
-        when 'secretary' then 4
-        when 'financial_secretary' then 4
-        when 'treasurer' then 4
-        when 'head' then 3
-        when 'assistant' then 2
-        when 'executive' then 2
-        else 1
-      end;
+    if canonical_department_id is not null then
+      update main.department_memberships as target
+      set position = source.position
+      from main.department_memberships as source
+      join main.departments as source_department
+        on source_department.id = source.department_id
+      where target.department_id = canonical_department_id
+        and source.department_id <> canonical_department_id
+        and lower(btrim(source_department.name)) = target_name
+        and target.profile_id = source.profile_id
+        and case source.position
+          when 'senior_pastor' then 7
+          when 'assistant_pastor' then 6
+          when 'deacon' then 5
+          when 'deaconess' then 5
+          when 'secretary' then 4
+          when 'financial_secretary' then 4
+          when 'treasurer' then 4
+          when 'head' then 3
+          when 'assistant' then 2
+          when 'executive' then 2
+          else 1
+        end > case target.position
+          when 'senior_pastor' then 7
+          when 'assistant_pastor' then 6
+          when 'deacon' then 5
+          when 'deaconess' then 5
+          when 'secretary' then 4
+          when 'financial_secretary' then 4
+          when 'treasurer' then 4
+          when 'head' then 3
+          when 'assistant' then 2
+          when 'executive' then 2
+          else 1
+        end;
 
-    update main.department_memberships as source
-    set department_id = pastoral_department_id
-    from main.departments as source_department
-    where source.department_id = source_department.id
-      and source.department_id <> pastoral_department_id
-      and lower(btrim(source_department.name)) = 'pastoral team'
-      and not exists (
-        select 1
-        from main.department_memberships as target
-        where target.department_id = pastoral_department_id
-          and target.profile_id = source.profile_id
-      );
+      insert into main.department_memberships (department_id, profile_id, position)
+      select canonical_department_id, source.profile_id, source.position
+      from main.department_memberships as source
+      join main.departments as source_department
+        on source_department.id = source.department_id
+      where source.department_id <> canonical_department_id
+        and lower(btrim(source_department.name)) = target_name
+        and not exists (
+          select 1
+          from main.department_memberships as target
+          where target.department_id = canonical_department_id
+            and target.profile_id = source.profile_id
+        )
+      on conflict (department_id, profile_id) do nothing;
 
-    delete from main.department_memberships as membership
-    using main.departments as department
-    where membership.department_id = department.id
-      and department.id <> pastoral_department_id
-      and lower(btrim(department.name)) = 'pastoral team';
+      delete from main.department_memberships as membership
+      using main.departments as department
+      where membership.department_id = department.id
+        and department.id <> canonical_department_id
+        and lower(btrim(department.name)) = target_name;
 
-    delete from main.departments
-    where id <> pastoral_department_id
-      and lower(btrim(name)) = 'pastoral team';
-  end if;
+      delete from main.departments
+      where id <> canonical_department_id
+        and lower(btrim(name)) = target_name;
+    end if;
+  end loop;
 end;
 $$;
 
 create unique index if not exists pastoral_team_one_department_idx
   on main.departments ((lower(btrim(name))))
   where lower(btrim(name)) = 'pastoral team';
+
+create unique index if not exists media_one_department_idx
+  on main.departments ((lower(btrim(name))))
+  where lower(btrim(name)) = 'media';
 
 do $$
 declare
