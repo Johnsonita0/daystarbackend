@@ -228,7 +228,17 @@ test('admin department assignments use the atomic membership RPC', async (t) => 
     const url = new URL(String(input))
     requests.push({ url, options })
     if (url.pathname.endsWith('/user_profiles')) {
-      return Response.json([{ id: '123e4567-e89b-12d3-a456-426614174000', status: 'active' }])
+      return Response.json([{
+        id: '123e4567-e89b-12d3-a456-426614174000',
+        status: 'active',
+        role: 'worker',
+      }])
+    }
+    if (url.pathname.endsWith('/departments')) {
+      return Response.json([{
+        id: '123e4567-e89b-12d3-a456-426614174001',
+        name: 'Media & Technical',
+      }])
     }
     if (url.pathname.endsWith('/rpc/assign_department_member')) {
       return Response.json([{
@@ -248,8 +258,8 @@ test('admin department assignments use the atomic membership RPC', async (t) => 
       { position: 'head' },
     )
     assert.equal(assignment.position, 'head')
-    assert.equal(requests[1].options.method, 'POST')
-    assert.deepEqual(JSON.parse(requests[1].options.body), {
+    assert.equal(requests[2].options.method, 'POST')
+    assert.deepEqual(JSON.parse(requests[2].options.body), {
       p_department_id: '123e4567-e89b-12d3-a456-426614174001',
       p_profile_id: '123e4567-e89b-12d3-a456-426614174000',
       p_position: 'head',

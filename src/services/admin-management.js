@@ -686,12 +686,28 @@ export async function assignDepartmentMember(departmentId, profileId, body) {
   const validProfileId = validateUuid(profileId, 'Member ID')
   const position = validateDepartmentPosition(body.position)
   const profileResponse = await supabaseRestRequest('user_profiles', {
-    query: { select: 'id,status', id: `eq.${validProfileId}`, limit: '1' },
+    query: { select: 'id,status,role', id: `eq.${validProfileId}`, limit: '1' },
   })
   const profileRows = await readRows(profileResponse, 'The member profile could not be verified.')
   if (!profileRows[0]) throw new HttpError(404, 'That member could not be found.')
   if (profileRows[0].status !== 'active') {
     throw new HttpError(409, 'Only active members can be assigned to a department.')
+  }
+  const departmentResponse = await supabaseRestRequest('departments', {
+    query: { select: 'id,name', id: `eq.${validDepartmentId}`, limit: '1' },
+  })
+  const departmentRows = await readRows(departmentResponse, 'The department could not be verified.')
+  if (!departmentRows[0]) throw new HttpError(404, 'That department could not be found.')
+  const isPastoralDepartment = departmentRows[0].name?.trim().toLowerCase() === 'pastoral team'
+  if (
+    isPastoralDepartment
+    && position !== 'member'
+    && profileRows[0].role !== 'pastoral_team'
+  ) {
+    throw new HttpError(403, 'Pastoral team positions require a pastoral team account.')
+  }
+  if (!isPastoralDepartment && profileRows[0].role === 'member' && position !== 'member') {
+    throw new HttpError(403, 'Member accounts can only be assigned as department members.')
   }
   const response = await supabaseRestRequest('rpc/assign_department_member', {
     method: 'POST',
