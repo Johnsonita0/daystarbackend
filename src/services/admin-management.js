@@ -75,6 +75,43 @@ function rowsToMembers(rows) {
   }))
 }
 
+async function addMemberPresence(rows) {
+  const members = rowsToMembers(rows)
+  if (!members.length) return members
+
+  const response = await supabaseRestRequest('member_activity_sessions', {
+    query: {
+      select: 'profile_id,ended_at,last_seen_at',
+      profile_id: `in.(${members.map((member) => member.id).join(',')})`,
+      order: 'last_seen_at.desc',
+      limit: '1000',
+    },
+  })
+  const sessions = await readRows(response, 'Member activity status could not be loaded.')
+  const latestByProfile = new Map()
+  for (const session of sessions) {
+    if (!latestByProfile.has(session.profile_id)) {
+      latestByProfile.set(session.profile_id, session)
+    }
+  }
+
+  const now = Date.now()
+  return members.map((member) => {
+    const latest = latestByProfile.get(member.id)
+    const lastSeenAt = latest?.last_seen_at || null
+    return {
+      ...member,
+      isOnline: Boolean(
+        latest
+        && !latest.ended_at
+        && lastSeenAt
+        && now - new Date(lastSeenAt).getTime() < 2 * 60 * 1000,
+      ),
+      lastSeenAt,
+    }
+  })
+}
+
 function createTemporaryPassword() {
   return `${randomBytes(7).toString('base64url').slice(0, 9)}A1!`
 }
@@ -402,7 +439,7 @@ export async function searchAdminMembers(search = '', limitValue = '30') {
 
   if (!term) {
     const response = await supabaseRestRequest('user_profiles', { query: baseQuery })
-    return rowsToMembers(await readRows(response, 'Members could not be loaded.'))
+    return addMemberPresence(await readRows(response, 'Members could not be loaded.'))
   }
 
   const encodedTerm = `*${term}*`
@@ -425,7 +462,7 @@ export async function searchAdminMembers(search = '', limitValue = '30') {
   ))
   const uniqueRows = new Map()
   for (const row of resultSets.flat()) uniqueRows.set(row.id, row)
-  return rowsToMembers([...uniqueRows.values()].slice(0, limit))
+  return addMemberPresence([...uniqueRows.values()].slice(0, limit))
 }
 
 export async function updateAdminMember(profileId, body, actorId) {
