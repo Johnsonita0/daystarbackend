@@ -13,6 +13,9 @@ async function readRows(response, message) {
       responseError = null
     }
     if (responseError?.code === '42P01') {
+      if (String(responseError.message).includes('department_operation_logs')) {
+        throw new HttpError(503, 'Department operation logs are not set up yet. Apply the department operations database migration.')
+      }
       if (String(responseError.message).includes('department_affiliation_requests')) {
         throw new HttpError(503, 'Department affiliation is not set up yet. Apply the department affiliation database migration.')
       }
@@ -63,6 +66,58 @@ async function requireDepartmentHead(departmentId, actorId) {
   if (!['head', 'senior_pastor'].includes(membership?.position)) {
     throw new HttpError(403, 'Head of this department access is required.')
   }
+}
+
+async function requireDepartmentMember(departmentId, actorId) {
+  const membership = await getMembership(departmentId, actorId, 'Your department access could not be checked.')
+  if (!membership) throw new HttpError(403, 'Department membership is required.')
+  return membership
+}
+
+function validateOperationBody(body) {
+  const menuItem = String(body?.menuItem || '').trim()
+  const title = String(body?.title || '').trim()
+  const details = String(body?.details || '').trim()
+  if (!menuItem || menuItem.length > 80) {
+    throw new HttpError(400, 'Choose a valid department operation.')
+  }
+  if (!title || title.length > 150) {
+    throw new HttpError(400, 'Enter an operation title between 1 and 150 characters.')
+  }
+  if (details.length > 2000) {
+    throw new HttpError(400, 'Operation details must be 2,000 characters or fewer.')
+  }
+  if (!['planned', 'in_progress', 'done'].includes(body?.status)) {
+    throw new HttpError(400, 'Choose planned, in progress, or done.')
+  }
+  let dueAt = null
+  if (body?.dueAt) {
+    const parsed = new Date(body.dueAt)
+    if (Number.isNaN(parsed.getTime())) {
+      throw new HttpError(400, 'Choose a valid operation date.')
+    }
+    dueAt = parsed.toISOString()
+  }
+  return {
+    menu_item: menuItem,
+    title,
+    details,
+    status: body.status,
+    due_at: dueAt,
+  }
+}
+
+async function getDepartmentOperation(departmentId, operationId) {
+  const response = await supabaseRestRequest('department_operation_logs', {
+    query: {
+      select: 'id,department_id,menu_item,title,details,status,due_at,created_by,created_at,updated_at',
+      department_id: `eq.${departmentId}`,
+      id: `eq.${operationId}`,
+      limit: '1',
+    },
+  })
+  const rows = await readRows(response, 'The department operation could not be loaded.')
+  return rows[0] || null
 }
 
 export async function listManagedDepartments(actorId) {
@@ -141,6 +196,94 @@ export async function listMyDepartmentWorkspaces(actorId) {
       menuItems: Array.isArray(row.department.menu_items) ? row.department.menu_items : [],
       position: row.position,
     }))
+}
+
+export async function listDepartmentOperations(departmentId, menuItem, actorId) {
+  const validDepartmentId = validateUuid(departmentId, 'Department ID')
+  await requireDepartmentMember(validDepartmentId, actorId)
+  const normalizedMenuItem = String(menuItem || '').trim()
+  if (!normalizedMenuItem || normalizedMenuItem.length > 80) {
+    throw new HttpError(400, 'Choose a valid department operation.')
+  }
+  const response = await supabaseRestRequest('department_operation_logs', {
+    query: {
+      select: 'id,department_id,menu_item,title,details,status,due_at,created_by,created_at,updated_at',
+      department_id: `eq.${validDepartmentId}`,
+      menu_item: `eq.${normalizedMenuItem}`,
+      order: 'due_at.asc,created_at.desc',
+      limit: '100',
+    },
+  })
+  return readRows(response, 'Department operations could not be loaded.')
+}
+
+export async function createDepartmentOperation(departmentId, body, actorId) {
+  const validDepartmentId = validateUuid(departmentId, 'Department ID')
+  await requireDepartmentMember(validDepartmentId, actorId)
+  const operation = validateOperationBody(body)
+  const response = await supabaseRestRequest('department_operation_logs', {
+    method: 'POST',
+    body: {
+      ...operation,
+      department_id: validDepartmentId,
+      created_by: actorId,
+    },
+    prefer: 'return=representation',
+  })
+  const rows = await readRows(response, 'The department operation could not be saved.')
+  return rows[0]
+}
+
+export async function updateDepartmentOperation(departmentId, operationId, body, actorId) {
+  const validDepartmentId = validateUuid(departmentId, 'Department ID')
+  const validOperationId = validateUuid(operationId, 'Operation ID')
+  const membership = await requireDepartmentMember(validDepartmentId, actorId)
+  const operation = await getDepartmentOperation(validDepartmentId, validOperationId)
+  if (!operation) throw new HttpError(404, 'That department operation could not be found.')
+  if (
+    operation.created_by !== actorId
+    && !['head', 'senior_pastor'].includes(membership.position)
+  ) {
+    throw new HttpError(403, 'Only the creator or a department Head can update this operation.')
+  }
+  const changes = validateOperationBody({
+    menuItem: operation.menu_item,
+    title: body?.title ?? operation.title,
+    details: body?.details ?? operation.details,
+    status: body?.status ?? operation.status,
+    dueAt: body?.dueAt ?? operation.due_at,
+  })
+  const response = await supabaseRestRequest('department_operation_logs', {
+    method: 'PATCH',
+    query: { id: `eq.${validOperationId}`, department_id: `eq.${validDepartmentId}` },
+    body: { ...changes, updated_at: new Date().toISOString() },
+    prefer: 'return=representation',
+  })
+  const rows = await readRows(response, 'The department operation could not be updated.')
+  return rows[0]
+}
+
+export async function deleteDepartmentOperation(departmentId, operationId, actorId) {
+  const validDepartmentId = validateUuid(departmentId, 'Department ID')
+  const validOperationId = validateUuid(operationId, 'Operation ID')
+  const membership = await requireDepartmentMember(validDepartmentId, actorId)
+  const operation = await getDepartmentOperation(validDepartmentId, validOperationId)
+  if (!operation) throw new HttpError(404, 'That department operation could not be found.')
+  if (
+    operation.created_by !== actorId
+    && !['head', 'senior_pastor'].includes(membership.position)
+  ) {
+    throw new HttpError(403, 'Only the creator or a department Head can delete this operation.')
+  }
+  const response = await supabaseRestRequest('department_operation_logs', {
+    method: 'DELETE',
+    query: { id: `eq.${validOperationId}`, department_id: `eq.${validDepartmentId}` },
+  })
+  if (!response.ok) {
+    console.error('Department operation deletion failed with status:', response.status)
+    throw new HttpError(502, 'The department operation could not be deleted.')
+  }
+  return { deleted: true }
 }
 
 export async function createWorkerAffiliationRequest(profileId, departmentId, actorId) {

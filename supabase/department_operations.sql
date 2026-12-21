@@ -99,6 +99,27 @@ revoke all on table main.evangelism_reports
   from public, anon, authenticated, service_role;
 grant all on table main.evangelism_reports to service_role;
 
+create table if not exists main.department_operation_logs (
+  id uuid primary key default gen_random_uuid(),
+  department_id uuid not null references main.departments (id) on delete cascade,
+  menu_item text not null check (char_length(menu_item) between 1 and 80),
+  title text not null check (char_length(title) between 1 and 150),
+  details text not null default '' check (char_length(details) <= 2000),
+  status text not null default 'planned'
+    check (status in ('planned', 'in_progress', 'done')),
+  due_at timestamptz,
+  created_by uuid not null references main.user_profiles (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists department_operation_logs_department_menu_idx
+  on main.department_operation_logs (department_id, menu_item, due_at asc, created_at desc);
+alter table main.department_operation_logs enable row level security;
+revoke all on table main.department_operation_logs
+  from public, anon, authenticated, service_role;
+grant all on table main.department_operation_logs to service_role;
+
 notify pgrst, 'reload schema';
 
 commit;

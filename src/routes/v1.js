@@ -34,11 +34,15 @@ import {
 import { getAdminDashboard, reviewBusinessAd } from '../services/admin.js'
 import {
   createWorkerAffiliationRequest,
+  createDepartmentOperation,
+  deleteDepartmentOperation,
   listManagedDepartments,
+  listDepartmentOperations,
   listMyDepartmentWorkspaces,
   removeManagedDepartmentMember,
   reviewWorkerAffiliationRequest,
   updateManagedDepartmentMember,
+  updateDepartmentOperation,
 } from '../services/department-operations.js'
 import {
   createCommunityMessage,
@@ -815,6 +819,59 @@ export async function handleV1Route(request, response, requestUrl) {
       throw new HttpError(403, 'Department workspaces are available to members and workers.')
     }
     sendJson(response, 200, { data: await listMyDepartmentWorkspaces(user.id) })
+    return
+  }
+
+  const departmentOperations = requestUrl.pathname.match(
+    /^\/api\/v1\/departments\/([0-9a-f-]{36})\/operations$/i,
+  )
+  if (departmentOperations && request.method === 'GET') {
+    const user = await requireAuthenticatedUser(request)
+    sendJson(response, 200, {
+      data: await listDepartmentOperations(
+        departmentOperations[1],
+        requestUrl.searchParams.get('menuItem') || '',
+        user.id,
+      ),
+    })
+    return
+  }
+  if (departmentOperations && request.method === 'POST') {
+    const user = await requireAuthenticatedUser(request)
+    sendJson(response, 201, {
+      data: await createDepartmentOperation(
+        departmentOperations[1],
+        await readJsonBody(request, 16_000),
+        user.id,
+      ),
+    })
+    return
+  }
+
+  const departmentOperation = requestUrl.pathname.match(
+    /^\/api\/v1\/departments\/([0-9a-f-]{36})\/operations\/([0-9a-f-]{36})$/i,
+  )
+  if (departmentOperation && request.method === 'PATCH') {
+    const user = await requireAuthenticatedUser(request)
+    sendJson(response, 200, {
+      data: await updateDepartmentOperation(
+        departmentOperation[1],
+        departmentOperation[2],
+        await readJsonBody(request, 16_000),
+        user.id,
+      ),
+    })
+    return
+  }
+  if (departmentOperation && request.method === 'DELETE') {
+    const user = await requireAuthenticatedUser(request)
+    sendJson(response, 200, {
+      data: await deleteDepartmentOperation(
+        departmentOperation[1],
+        departmentOperation[2],
+        user.id,
+      ),
+    })
     return
   }
 

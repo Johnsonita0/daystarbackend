@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  createDepartmentOperation,
   removeManagedDepartmentMember,
   updateManagedDepartmentMember,
 } from '../src/services/department-operations.js'
@@ -67,6 +68,32 @@ test('a Head cannot remove another department Head', async () => {
       removeManagedDepartmentMember(departmentId, targetId, actorId),
       { statusCode: 403, message: 'Only an administrator can remove a department head.' },
     )
+    assert.equal(requestCount(), 2)
+  })
+})
+
+test('department members can create operation logs', async () => {
+  await withSupabaseResponses([
+    [{ position: 'member' }],
+    [{
+      id: 'operation-id',
+      department_id: departmentId,
+      menu_item: 'Service roster',
+      title: 'Sunday usher roster',
+      details: 'Assign ushers for the next service.',
+      status: 'planned',
+      due_at: null,
+      created_by: actorId,
+    }],
+  ], async (requestCount) => {
+    const result = await createDepartmentOperation(departmentId, {
+      menuItem: 'Service roster',
+      title: 'Sunday usher roster',
+      details: 'Assign ushers for the next service.',
+      status: 'planned',
+    }, actorId)
+    assert.equal(result.menu_item, 'Service roster')
+    assert.equal(result.status, 'planned')
     assert.equal(requestCount(), 2)
   })
 })
