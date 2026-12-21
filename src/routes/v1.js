@@ -4,6 +4,7 @@ import {
   assignDepartmentMember,
   createAdminAd,
   createAdminContent,
+  deleteAdminContent,
   createAdminDepartment,
   createAdminMember,
   createMemberApplication,
@@ -25,6 +26,7 @@ import {
   stopLiveStream,
   updateAdminAdStatus,
   updateAdminContentStatus,
+  updateAdminContent,
   updateAdminDepartment,
   updateAdminLiveStream,
   updateAdminMember,
@@ -1021,6 +1023,14 @@ export async function handleV1Route(request, response, requestUrl) {
     return
   }
 
+  if (requestUrl.pathname === '/api/v1/cron/birthday-email' && request.method === 'GET') {
+    if (!isCronAuthorized(request.headers.authorization)) {
+      throw new HttpError(401, 'A valid cron authorization is required.')
+    }
+    sendJson(response, 200, { data: await sendTodayBirthdayEmails() })
+    return
+  }
+
   if (requestUrl.pathname === '/api/v1/cron/birthday-sms' && request.method === 'GET') {
     if (!isCronAuthorized(request.headers.authorization)) {
       throw new HttpError(401, 'A valid cron authorization is required.')
@@ -1365,6 +1375,27 @@ export async function handleV1Route(request, response, requestUrl) {
     const admin = await requireRole(request, 'admin')
     sendJson(response, 201, {
       data: await createAdminContent(await readJsonBody(request, 64_000), admin.id),
+    })
+    return
+  }
+
+  const adminContentItem = requestUrl.pathname.match(
+    /^\/api\/v1\/admin\/content\/([0-9a-f-]{36})$/i,
+  )
+  if (adminContentItem && request.method === 'PATCH') {
+    await requireRole(request, 'admin')
+    sendJson(response, 200, {
+      data: await updateAdminContent(
+        adminContentItem[1],
+        await readJsonBody(request, 64_000),
+      ),
+    })
+    return
+  }
+  if (adminContentItem && request.method === 'DELETE') {
+    await requireRole(request, 'admin')
+    sendJson(response, 200, {
+      data: await deleteAdminContent(adminContentItem[1]),
     })
     return
   }

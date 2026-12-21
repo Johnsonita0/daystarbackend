@@ -1,7 +1,7 @@
 {
   "crons": [
     {
-      "path": "/api/v1/admin/birthdays",
+      "path": "/api/v1/cron/birthday-email",
       "schedule": "0 23 * * *"
     },
     {

@@ -840,6 +840,67 @@ export async function createAdminContent(body, actorId) {
   return rows[0]
 }
 
+export async function updateAdminContent(contentId, body) {
+  const id = validateUuid(contentId, 'Content ID')
+  const content = validateContentPost(body)
+  const existingResponse = await supabaseRestRequest('parish_content', {
+    query: { select: 'id,content_type,status', id: `eq.${id}`, limit: '1' },
+  })
+  const existingRows = await readRows(existingResponse, 'The parish content could not be loaded.')
+  const existing = existingRows[0]
+  if (!existing) throw new HttpError(404, 'That content could not be found.')
+  if (existing.content_type !== content.content_type) {
+    throw new HttpError(400, 'The parish content type cannot be changed.')
+  }
+  if (content.media_source === 'supabase') {
+    const { url } = getSupabaseConfig()
+    const bucket = content.media_type === 'image' ? landingMediaBucket : sermonMediaBucket
+    content.media_url = `${url}/storage/v1/object/public/${bucket}/${content.media_path}`
+  }
+  const response = await supabaseRestRequest('parish_content', {
+    method: 'PATCH',
+    query: { id: `eq.${id}` },
+    body: {
+      ...content,
+      updated_at: new Date().toISOString(),
+    },
+    prefer: 'return=representation',
+  })
+  const rows = await readRows(response, 'The parish content could not be updated.')
+  if (!rows[0]) throw new HttpError(404, 'That content could not be found.')
+  if (
+    existing.content_type === 'announcement'
+    && existing.status !== 'published'
+    && content.status === 'published'
+  ) {
+    await dispatchPushNotificationToAll({
+      title: 'New parish announcement',
+      body: rows[0].title,
+      url: '/app/',
+      tag: `announcement-${rows[0].id}`,
+    })
+  }
+  return rows[0]
+}
+
+export async function deleteAdminContent(contentId) {
+  const id = validateUuid(contentId, 'Content ID')
+  const existingResponse = await supabaseRestRequest('parish_content', {
+    query: { select: 'id', id: `eq.${id}`, limit: '1' },
+  })
+  const existingRows = await readRows(existingResponse, 'The parish content could not be loaded.')
+  if (!existingRows[0]) throw new HttpError(404, 'That content could not be found.')
+  const response = await supabaseRestRequest('parish_content', {
+    method: 'DELETE',
+    query: { id: `eq.${id}` },
+  })
+  if (!response.ok) {
+    console.error('Parish content deletion failed with status:', response.status)
+    throw new HttpError(502, 'The parish content could not be deleted.')
+  }
+  return { deleted: true }
+}
+
 export async function updateAdminContentStatus(contentId, status) {
   const id = validateUuid(contentId, 'Content ID')
   const nextStatus = validateContentStatus(status)

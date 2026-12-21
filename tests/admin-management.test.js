@@ -15,10 +15,12 @@ import {
 import {
   assignDepartmentMember,
   createAdminContent,
+  deleteAdminContent,
   setAdminMemberPassword,
   setAdminMemberPin,
   updateAdminMember,
   updateAdminLiveStream,
+  updateAdminContent,
 } from '../src/services/admin-management.js'
 
 test('member updates permit member, worker, and pastoral team roles', () => {
@@ -410,6 +412,60 @@ test('announcement images are validated and saved from the landing-media bucket'
   try {
     const created = await createAdminContent(image, '123e4567-e89b-12d3-a456-426614174001')
     assert.equal(created.media_type, 'image')
+  } finally {
+    for (const [key, value] of Object.entries(savedEnvironment)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  }
+})
+
+test('admin announcement updates and deletes are persisted', async (t) => {
+  const savedEnvironment = {
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+  }
+  process.env.SUPABASE_URL = 'https://daystar.example'
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key'
+  let updateRequests = 0
+  let deleteRequests = 0
+
+  t.mock.method(globalThis, 'fetch', async (input, options = {}) => {
+    const url = String(input)
+    if (url.includes('/rest/v1/parish_content')) {
+      if (options.method === 'PATCH') {
+        updateRequests += 1
+        const body = JSON.parse(options.body)
+        assert.equal(body.title, 'Updated announcement')
+        assert.equal(body.status, 'draft')
+        return Response.json([{ id: '123e4567-e89b-12d3-a456-426614174000', ...body }])
+      }
+      if (options.method === 'DELETE') {
+        deleteRequests += 1
+        return new Response(null, { status: 204 })
+      }
+      return Response.json([{
+        id: '123e4567-e89b-12d3-a456-426614174000',
+        content_type: 'announcement',
+        status: 'draft',
+      }])
+    }
+    throw new Error(`Unexpected request: ${url}`)
+  })
+
+  try {
+    const updated = await updateAdminContent('123e4567-e89b-12d3-a456-426614174000', {
+      contentType: 'announcement',
+      title: 'Updated announcement',
+      body: 'The announcement details changed.',
+      scriptureReference: '',
+      status: 'draft',
+    })
+    assert.equal(updated.title, 'Updated announcement')
+    const deleted = await deleteAdminContent('123e4567-e89b-12d3-a456-426614174000')
+    assert.deepEqual(deleted, { deleted: true })
+    assert.equal(updateRequests, 1)
+    assert.equal(deleteRequests, 1)
   } finally {
     for (const [key, value] of Object.entries(savedEnvironment)) {
       if (value === undefined) delete process.env[key]
