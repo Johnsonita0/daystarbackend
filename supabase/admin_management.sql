@@ -210,7 +210,7 @@ as $$
     join main.departments as department on department.id = membership.department_id
     join main.user_profiles as profile on profile.id = membership.profile_id
     where membership.profile_id = p_profile_id
-      and lower(btrim(department.name)) = 'media'
+      and lower(btrim(department.name)) = 'media & technical'
       and profile.status = 'active'
       and profile.must_change_password = false
   );

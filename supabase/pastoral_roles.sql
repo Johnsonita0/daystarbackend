@@ -112,7 +112,7 @@ declare
   target_name text;
   canonical_department_id uuid;
 begin
-  foreach target_name in array array['pastoral team', 'media']
+  foreach target_name in array array['pastoral team']
   loop
     select department.id
     into canonical_department_id
@@ -193,9 +193,8 @@ create unique index if not exists pastoral_team_one_department_idx
   on main.departments ((lower(btrim(name))))
   where lower(btrim(name)) = 'pastoral team';
 
-create unique index if not exists media_one_department_idx
-  on main.departments ((lower(btrim(name))))
-  where lower(btrim(name)) = 'media';
+delete from main.departments
+where lower(btrim(name)) = 'media';
 
 do $$
 declare
@@ -299,7 +298,7 @@ as $$
     join main.departments as department on department.id = membership.department_id
     join main.user_profiles as profile on profile.id = membership.profile_id
     where membership.profile_id = p_profile_id
-      and lower(btrim(department.name)) = 'media'
+      and lower(btrim(department.name)) = 'media & technical'
       and profile.status = 'active'
       and profile.must_change_password = false
   );
