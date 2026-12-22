@@ -55,6 +55,7 @@ import {
 import {
   listAdminBirthdays,
   listTodayBirthdayCelebrants,
+  listUpcomingBirthdayCelebrants,
   updateOwnBirthday,
 } from '../services/birthdays.js'
 import { isCronAuthorized, sendTodayBirthdayEmails } from '../services/birthday-email.js'
@@ -728,6 +729,15 @@ export async function handleV1Route(request, response, requestUrl) {
       throw new HttpError(403, 'Birthday celebrations are available to signed-in parish users.')
     }
     sendJson(response, 200, { data: await listTodayBirthdayCelebrants() })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/birthdays/upcoming' && request.method === 'GET') {
+    const user = await requireAuthenticatedUser(request)
+    if (!['member', 'worker', 'admin', 'pastoral_team'].includes(user.role)) {
+      throw new HttpError(403, 'Birthday celebrations are available to signed-in parish users.')
+    }
+    sendJson(response, 200, { data: await listUpcomingBirthdayCelebrants() })
     return
   }
 

@@ -40,8 +40,7 @@ function getLagosDate(date) {
   return `${values.year}-${values.month}-${values.day}`
 }
 
-export async function listTodayBirthdayCelebrants(date = new Date()) {
-  const today = getLagosDate(date)
+async function queryBirthdayCelebrants(errorMessage) {
   const queryProfiles = (includeBirthdayPhoto) => supabaseRestRequest('user_profiles', {
     query: {
       select: includeBirthdayPhoto
@@ -69,23 +68,64 @@ export async function listTodayBirthdayCelebrants(date = new Date()) {
       response = await queryProfiles(includeBirthdayPhoto)
     }
   }
-  const rows = await readRows(response, 'Today’s birthdays could not be loaded.')
+  const rows = await readRows(response, errorMessage)
+  return {
+    rows,
+    includeBirthdayPhoto,
+  }
+}
+
+function mapBirthdayCelebrant(row, includeBirthdayPhoto) {
+  return {
+    id: row.id,
+    displayName: String(row.display_name || '')
+      .replace(/^E{2,}(?=[A-Za-z])/i, 'E')
+      .replace(/\s+worker$/i, '')
+      .replace(/worker$/i, '')
+      .replace(/\s{2,}/g, ' ')
+      .trim(),
+    photoUrl: (includeBirthdayPhoto ? row.birthday_photo_url : null) || row.avatar_url || '',
+    dayMonth: row.birth_date.slice(5),
+  }
+}
+
+export async function listTodayBirthdayCelebrants(date = new Date()) {
+  const today = getLagosDate(date)
+  const { rows, includeBirthdayPhoto } = await queryBirthdayCelebrants('Today’s birthdays could not be loaded.')
   const february29MovesToMarch1 = today.slice(5) === '03-01'
     && new Date(`${today.slice(0, 4)}-02-29T00:00:00.000Z`).getUTCDate() !== 29
   return rows
     .filter((row) => row.birth_date?.slice(5) === today.slice(5)
       || (february29MovesToMarch1 && row.birth_date?.slice(5) === '02-29'))
-    .map((row) => ({
-      id: row.id,
-      displayName: String(row.display_name || '')
-        .replace(/^E{2,}(?=[A-Za-z])/i, 'E')
-        .replace(/\s+worker$/i, '')
-        .replace(/worker$/i, '')
-        .replace(/\s{2,}/g, ' ')
-        .trim(),
-      photoUrl: (includeBirthdayPhoto ? row.birthday_photo_url : null) || row.avatar_url || '',
-      dayMonth: row.birth_date.slice(5),
-    }))
+    .map((row) => mapBirthdayCelebrant(row, includeBirthdayPhoto))
+}
+
+export async function listUpcomingBirthdayCelebrants(date = new Date(), days = 3) {
+  const today = getLagosDate(date)
+  const todayDate = new Date(`${today}T12:00:00.000Z`)
+  const targetDates = Array.from({ length: days }, (_, index) => {
+    const target = new Date(todayDate)
+    target.setUTCDate(target.getUTCDate() + index + 1)
+    return {
+      dateKey: target.toISOString().slice(0, 10),
+      daysUntil: index + 1,
+    }
+  })
+  const { rows, includeBirthdayPhoto } = await queryBirthdayCelebrants('Upcoming birthdays could not be loaded.')
+
+  return targetDates.flatMap(({ dateKey, daysUntil }) => {
+    const monthDay = dateKey.slice(5)
+    const february29MovesToMarch1 = monthDay === '03-01'
+      && new Date(`${dateKey.slice(0, 4)}-02-29T00:00:00.000Z`).getUTCDate() !== 29
+
+    return rows
+      .filter((row) => row.birth_date?.slice(5) === monthDay
+        || (february29MovesToMarch1 && row.birth_date?.slice(5) === '02-29'))
+      .map((row) => ({
+        ...mapBirthdayCelebrant(row, includeBirthdayPhoto),
+        daysUntil,
+      }))
+  })
 }
 
 export async function listAdminBirthdays() {
