@@ -18,40 +18,38 @@ async function readRows(response) {
         databaseError = null
       }
       if (databaseError?.code === '42703' && String(databaseError.message).includes('sms_opt_in')) {
-        throw new HttpError(503, 'Member SMS preferences are unavailable. Apply the birthday SMS database migration first.')
+        throw new HttpError(503, 'User SMS preferences are unavailable. Apply the birthday SMS database migration first.')
       }
     }
     console.error('Bulk SMS recipient lookup failed with status:', response.status)
-    throw new HttpError(502, 'The active member SMS audience could not be loaded.')
+    throw new HttpError(502, 'The SMS audience could not be loaded.')
   }
   try {
     const rows = await response.json()
-    if (!Array.isArray(rows)) throw new Error('Invalid member SMS audience')
+    if (!Array.isArray(rows)) throw new Error('Invalid SMS audience')
     return rows
   } catch {
-    throw new HttpError(502, 'The active member SMS audience returned an invalid response.')
+    throw new HttpError(502, 'The SMS audience returned an invalid response.')
   }
 }
 
-async function listActiveMembers() {
-  const members = []
+async function listSmsUsers() {
+  const users = []
   for (let start = 0; ; start += pageSize) {
     const response = await supabaseRestRequest('user_profiles', {
       query: {
-        select: 'id,display_name,phone,sms_opt_in',
-        role: 'eq.member',
-        status: 'eq.active',
+        select: 'id,display_name,phone,role,status,sms_opt_in',
         order: 'id.asc',
       },
       range: `${start}-${start + pageSize - 1}`,
     })
     const rows = await readRows(response)
-    members.push(...rows)
-    if (rows.length < pageSize) return members
+    users.push(...rows)
+    if (rows.length < pageSize) return users
   }
 }
 
-function getEligibleAudience(members) {
+function getEligibleAudience(users) {
   const phones = new Set()
   const recipients = []
   let optedInCount = 0
@@ -59,16 +57,16 @@ function getEligibleAudience(members) {
   let invalidPhoneCount = 0
   let duplicatePhoneCount = 0
 
-  for (const member of members) {
-    if (member.sms_opt_in !== true) continue
+  for (const user of users) {
+    if (user.sms_opt_in !== true) continue
     optedInCount += 1
-    if (typeof member.phone !== 'string' || !member.phone.trim()) {
+    if (typeof user.phone !== 'string' || !user.phone.trim()) {
       missingPhoneCount += 1
       continue
     }
     let phone
     try {
-      phone = normalizeBulkSmsNigeriaPhone(member.phone)
+      phone = normalizeBulkSmsNigeriaPhone(user.phone)
     } catch (error) {
       if (!(error instanceof HttpError) || error.statusCode !== 400) throw error
       invalidPhoneCount += 1
@@ -80,11 +78,13 @@ function getEligibleAudience(members) {
     }
     phones.add(phone)
     recipients.push({
-      id: member.id,
-      displayName: typeof member.display_name === 'string' && member.display_name.trim()
-        ? member.display_name.trim()
-        : 'Member',
-      phone: member.phone.trim(),
+      id: user.id,
+      displayName: typeof user.display_name === 'string' && user.display_name.trim()
+        ? user.display_name.trim()
+        : 'User',
+      phone: user.phone.trim(),
+      role: typeof user.role === 'string' ? user.role : 'unknown',
+      status: typeof user.status === 'string' ? user.status : 'unknown',
       normalizedPhone: phone,
     })
   }
@@ -100,16 +100,22 @@ function getEligibleAudience(members) {
 }
 
 export async function getBulkSmsPreview() {
-  const members = await listActiveMembers()
+  const users = await listSmsUsers()
   const provider = getBulkSmsNigeriaStatus()
-  const audience = getEligibleAudience(members)
+  const audience = getEligibleAudience(users)
   return {
     smsConfigured: provider.configured,
     missingConfig: provider.missing,
-    activeMemberCount: members.length,
+    profileCount: users.length,
     optedInCount: audience.optedInCount,
     recipientCount: audience.phones.length,
-    recipients: audience.recipients.map(({ id, displayName, phone }) => ({ id, displayName, phone })),
+    recipients: audience.recipients.map(({ id, displayName, phone, role, status }) => ({
+      id,
+      displayName,
+      phone,
+      role,
+      status,
+    })),
     missingPhoneCount: audience.missingPhoneCount,
     invalidPhoneCount: audience.invalidPhoneCount,
     duplicatePhoneCount: audience.duplicatePhoneCount,
@@ -129,7 +135,7 @@ export async function sendBulkSmsToMembers({
     throw new HttpError(400, 'Refresh the recipient count before sending a bulk SMS.')
   }
   if (!['all', 'selected'].includes(audienceMode)) {
-    throw new HttpError(400, 'Choose all eligible members or a specific member audience.')
+    throw new HttpError(400, 'Choose all eligible users or a specific user audience.')
   }
   if (
     audienceMode === 'selected'
@@ -138,7 +144,7 @@ export async function sendBulkSmsToMembers({
       || selectedRecipientIds.some((id) => typeof id !== 'string' || !id.trim())
       || new Set(selectedRecipientIds).size !== selectedRecipientIds.length)
   ) {
-    throw new HttpError(400, 'Select at least one eligible member before sending.')
+    throw new HttpError(400, 'Select at least one eligible user before sending.')
   }
 
   const provider = getBulkSmsNigeriaStatus()
@@ -146,15 +152,15 @@ export async function sendBulkSmsToMembers({
     throw new HttpError(503, `SMS sending is unavailable. Configure ${provider.missing.join(', ')} in the backend environment.`)
   }
 
-  const audience = getEligibleAudience(await listActiveMembers())
+  const audience = getEligibleAudience(await listSmsUsers())
   const selectedAudience = audienceMode === 'all'
     ? audience.recipients
     : audience.recipients.filter(({ id }) => selectedRecipientIds.includes(id))
   if (audienceMode === 'selected' && selectedAudience.length !== selectedRecipientIds.length) {
-    throw new HttpError(409, 'One or more selected members are no longer eligible. Refresh the recipient list and try again.')
+    throw new HttpError(409, 'One or more selected users are no longer eligible. Refresh the recipient list and try again.')
   }
   if (selectedAudience.length !== expectedRecipientCount) {
-    throw new HttpError(409, 'The active opted-in member count changed. Refresh the recipient count and confirm again.')
+    throw new HttpError(409, 'The opted-in SMS recipient count changed. Refresh the recipient count and confirm again.')
   }
 
   const result = await sendBulkSmsNigeriaBatch(
