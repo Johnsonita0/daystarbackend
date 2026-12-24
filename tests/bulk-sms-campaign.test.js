@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {
+  getBulkSmsPreview,
+  sendBulkSmsToMembers,
+} from '../src/services/bulk-sms-campaign.js'
+
+async function withBulkSmsEnvironment(run) {
+  const values = {
+    BULKSMSNIGERIA_API_TOKEN: 'test-secret',
+    BULKSMSNIGERIA_SENDER_ID: 'rccgdaystar',
+    BULKSMSNIGERIA_SANDBOX: 'false',
+    SUPABASE_URL: 'https://supabase.example',
+    SUPABASE_SERVICE_ROLE_KEY: 'test-service-role',
+  }
+  const previous = Object.fromEntries(Object.keys(values).map((key) => [key, process.env[key]]))
+  Object.assign(process.env, values)
+  try {
+    await run()
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  }
+}
+
+test('Bulk SMS preview includes active, opted-in members with unique valid phones only', async (t) => {
+  await withBulkSmsEnvironment(async () => {
+    t.mock.method(globalThis, 'fetch', async (url) => {
+      const requestUrl = new URL(url)
+      assert.equal(requestUrl.pathname, '/rest/v1/user_profiles')
+      assert.equal(requestUrl.searchParams.get('role'), 'eq.member')
+      assert.equal(requestUrl.searchParams.get('status'), 'eq.active')
+      return Response.json([
+        { id: 'one', phone: '08012345678', sms_opt_in: true },
+        { id: 'two', phone: '+234 801 234 5678', sms_opt_in: true },
+        { id: 'three', phone: '08098765432', sms_opt_in: false },
+        { id: 'four', phone: '', sms_opt_in: true },
+        { id: 'five', phone: 'not-a-number', sms_opt_in: true },
+      ])
+    })
+
+    assert.deepEqual(await getBulkSmsPreview(), {
+      smsConfigured: true,
+      missingConfig: [],
+      activeMemberCount: 5,
+      optedInCount: 4,
+      recipientCount: 1,
+      missingPhoneCount: 1,
+      invalidPhoneCount: 1,
+      duplicatePhoneCount: 1,
+    })
+  })
+})
+
+test('Bulk SMS sends once to the confirmed audience and rejects a stale count', async (t) => {
+  await withBulkSmsEnvironment(async () => {
+    let providerRequest
+    let providerCalls = 0
+    t.mock.method(globalThis, 'fetch', async (url, options) => {
+      const requestUrl = new URL(url)
+      if (requestUrl.pathname === '/rest/v1/user_profiles') {
+        return Response.json([
+          { id: 'one', phone: '08012345678', sms_opt_in: true },
+          { id: 'two', phone: '08098765432', sms_opt_in: true },
+        ])
+      }
+      providerCalls += 1
+      providerRequest = JSON.parse(options.body)
+      return Response.json({
+        status: 'success',
+        data: { message_id: 'campaign-id', recipients_count: 2 },
+      })
+    })
+
+    assert.deepEqual(await sendBulkSmsToMembers({
+      message: '  Parish update  ',
+      expectedRecipientCount: 2,
+    }), {
+      status: 'accepted',
+      attemptedRecipientCount: 2,
+      acceptedRecipientCount: 2,
+    })
+    assert.deepEqual(providerRequest.to, ['2348012345678', '2348098765432'])
+    assert.equal(providerRequest.body, 'Parish update')
+
+    await assert.rejects(sendBulkSmsToMembers({
+      message: 'Parish update',
+      expectedRecipientCount: 3,
+    }), { statusCode: 409 })
+    assert.equal(providerCalls, 1)
+  })
+})

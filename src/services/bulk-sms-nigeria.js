@@ -43,16 +43,14 @@ export function normalizeBulkSmsNigeriaPhone(value) {
   return digits
 }
 
-export async function sendBulkSmsNigeria(phone, message) {
-  const config = bulkSmsNigeriaConfig()
-  if (!config.configured) {
-    throw new HttpError(503, `SMS sending is unavailable. Configure ${config.missing.join(', ')} in the backend environment.`)
-  }
+function validateSmsMessage(message) {
   if (typeof message !== 'string' || !message.trim() || message.length > 480) {
     throw new HttpError(400, 'SMS text must be between 1 and 480 characters.')
   }
-  const to = normalizeBulkSmsNigeriaPhone(phone)
+  return message.trim()
+}
 
+async function submitSms(config, recipients, message) {
   let response
   try {
     response = await fetch(config.endpoint, {
@@ -64,8 +62,8 @@ export async function sendBulkSmsNigeria(phone, message) {
       },
       body: JSON.stringify({
         from: config.senderId,
-        to,
-        body: message.trim(),
+        to: recipients,
+        body: message,
         gateway: 'corporate',
       }),
     })
@@ -84,5 +82,38 @@ export async function sendBulkSmsNigeria(phone, message) {
     console.error('BulkSMS Nigeria request was not accepted with status/code:', response.status, result?.code || 'unknown')
     throw new HttpError(502, 'The SMS provider did not accept the message. Check the API token, sender ID, and wallet balance.')
   }
-  return { messageId: result.data.message_id, status: 'accepted' }
+  const expectedRecipients = Array.isArray(recipients) ? recipients.length : 1
+  const providerRecipientCount = result.data.recipients_count
+  if (!Number.isInteger(providerRecipientCount) && expectedRecipients > 1) {
+    throw new HttpError(502, 'The SMS provider did not confirm the recipient count. Check its delivery report before retrying.')
+  }
+  const recipientCount = Number.isInteger(providerRecipientCount)
+    ? providerRecipientCount
+    : expectedRecipients
+  if (recipientCount < 0 || recipientCount > expectedRecipients) {
+    throw new HttpError(502, 'The SMS provider returned an invalid recipient count.')
+  }
+  return { messageId: result.data.message_id, recipientCount, status: 'accepted' }
+}
+
+export async function sendBulkSmsNigeria(phone, message) {
+  const config = bulkSmsNigeriaConfig()
+  if (!config.configured) {
+    throw new HttpError(503, `SMS sending is unavailable. Configure ${config.missing.join(', ')} in the backend environment.`)
+  }
+  const to = normalizeBulkSmsNigeriaPhone(phone)
+  const result = await submitSms(config, to, validateSmsMessage(message))
+  return { messageId: result.messageId, status: result.status }
+}
+
+export async function sendBulkSmsNigeriaBatch(phones, message) {
+  const config = bulkSmsNigeriaConfig()
+  if (!config.configured) {
+    throw new HttpError(503, `SMS sending is unavailable. Configure ${config.missing.join(', ')} in the backend environment.`)
+  }
+  if (!Array.isArray(phones) || !phones.length) {
+    throw new HttpError(400, 'Choose at least one valid SMS recipient.')
+  }
+  const recipients = [...new Set(phones.map(normalizeBulkSmsNigeriaPhone))]
+  return submitSms(config, recipients, validateSmsMessage(message))
 }

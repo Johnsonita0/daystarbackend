@@ -409,6 +409,8 @@ test('SMS and Evangelism routes require member, worker, admin, or cron authoriza
       { method: 'GET', url: '/api/v1/profile/sms-preference', expectedError: 'Sign in is required.' },
       { method: 'GET', url: '/api/v1/worker/evangelism-report', expectedError: 'Sign in is required.' },
       { method: 'GET', url: '/api/v1/admin/birthday-sms/settings', expectedError: 'Sign in is required.' },
+      { method: 'GET', url: '/api/v1/admin/bulk-sms', expectedError: 'Sign in is required.' },
+      { method: 'POST', url: '/api/v1/admin/bulk-sms', expectedError: 'Sign in is required.' },
       { method: 'GET', url: '/api/v1/admin/evangelism-reports', expectedError: 'Sign in is required.' },
       { method: 'GET', url: '/api/v1/cron/birthday-email', expectedError: 'A valid cron authorization is required.' },
       { method: 'GET', url: '/api/v1/cron/birthday-sms', expectedError: 'A valid cron authorization is required.' },

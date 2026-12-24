@@ -3,6 +3,7 @@ import test from 'node:test'
 import {
   getBulkSmsNigeriaStatus,
   normalizeBulkSmsNigeriaPhone,
+  sendBulkSmsNigeriaBatch,
   sendBulkSmsNigeria,
 } from '../src/services/bulk-sms-nigeria.js'
 
@@ -101,6 +102,58 @@ test('BulkSMS Nigeria sandbox uses its simulated endpoint', async (t) => {
   })
 })
 
+test('BulkSMS Nigeria sends a deduplicated batch in one request', async (t) => {
+  await withBulkSmsNigeriaEnvironment({
+    BULKSMSNIGERIA_API_TOKEN: 'test-batch-token',
+    BULKSMSNIGERIA_SENDER_ID: 'rccgdaystar',
+    BULKSMSNIGERIA_SANDBOX: 'false',
+  }, async () => {
+    let requestBody
+    t.mock.method(globalThis, 'fetch', async (_url, options) => {
+      requestBody = JSON.parse(options.body)
+      return Response.json({
+        status: 'success',
+        data: { message_id: 'batch-id', recipients_count: 2 },
+      })
+    })
+
+    const result = await sendBulkSmsNigeriaBatch(
+      ['08012345678', '+234 801 234 5678', '08098765432'],
+      ' Parish update ',
+    )
+
+    assert.deepEqual(result, {
+      messageId: 'batch-id',
+      recipientCount: 2,
+      status: 'accepted',
+    })
+    assert.deepEqual(requestBody, {
+      from: 'rccgdaystar',
+      to: ['2348012345678', '2348098765432'],
+      body: 'Parish update',
+      gateway: 'corporate',
+    })
+  })
+})
+
+test('BulkSMS Nigeria does not claim a batch was accepted without a recipient count', async (t) => {
+  await withBulkSmsNigeriaEnvironment({
+    BULKSMSNIGERIA_API_TOKEN: 'test-batch-token',
+    BULKSMSNIGERIA_SENDER_ID: 'rccgdaystar',
+    BULKSMSNIGERIA_SANDBOX: 'false',
+  }, async () => {
+    t.mock.method(globalThis, 'fetch', async () => Response.json({
+      status: 'success',
+      data: { message_id: 'uncounted-batch-id' },
+    }))
+
+    await assert.rejects(
+      sendBulkSmsNigeriaBatch(['08012345678', '08098765432'], 'Parish update'),
+      /did not confirm the recipient count/,
+    )
+  })
+})
+
 test('BulkSMS Nigeria rejects invalid sender configuration and unsuccessful responses', async (t) => {
   await withBulkSmsNigeriaEnvironment({
     BULKSMSNIGERIA_API_TOKEN: 'test-token',
@@ -108,6 +161,9 @@ test('BulkSMS Nigeria rejects invalid sender configuration and unsuccessful resp
     BULKSMSNIGERIA_SANDBOX: null,
   }, async () => {
     assert.throws(() => getBulkSmsNigeriaStatus(), /3 to 11 characters/)
+    await assert.rejects(sendBulkSmsNigeriaBatch([], 'Test message'), {
+      statusCode: 503,
+    })
   })
 
   await withBulkSmsNigeriaEnvironment({

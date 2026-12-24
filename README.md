@@ -184,7 +184,11 @@ Set `BULKSMSNIGERIA_SANDBOX=true` to simulate sends without delivering SMS or
 charging the wallet; leave it false for production. Members and workers must
 opt in from My Profile before they can receive parish SMS. Admins can edit the
 automatic birthday message and enable daily messages to active, opted-in
-accounts. SMS is sent through the corporate route. The SMS cron runs daily at
+accounts. Admins and pastoral-team users can also send a one-time bulk message
+to active member accounts that opted in and have a valid phone number. The
+dashboard previews the unique recipient count and requires confirmation before
+the provider is called; opted-out members, workers, and pastorate accounts are
+excluded. SMS is sent through the corporate route. The SMS cron runs daily at
 09:00 WAT (08:00 UTC), using the existing `CRON_SECRET`. Automatic sending
 remains unavailable until BulkSMS Nigeria is configured.
 

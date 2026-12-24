@@ -76,6 +76,7 @@ import {
   sendTodayBirthdaySms,
   updateOwnSmsPreference,
 } from '../services/birthday-sms.js'
+import { getBulkSmsPreview, sendBulkSmsToMembers } from '../services/bulk-sms-campaign.js'
 import {
   getWorkerEvangelismReport,
   listAdminEvangelismReports,
@@ -1116,6 +1117,24 @@ export async function handleV1Route(request, response, requestUrl) {
     const admin = await requireRole(request, 'admin')
     sendJson(response, 200, {
       data: await saveBirthdaySmsSettings(await readJsonBody(request), admin.id),
+    })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/admin/bulk-sms' && request.method === 'GET') {
+    await requireRole(request, 'admin')
+    sendJson(response, 200, { data: await getBulkSmsPreview() })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/admin/bulk-sms' && request.method === 'POST') {
+    await requireRole(request, 'admin')
+    const body = await readJsonBody(request)
+    if (body.confirm !== true) {
+      throw new HttpError(400, 'Confirm the active-member SMS audience before sending.')
+    }
+    sendJson(response, 200, {
+      data: await sendBulkSmsToMembers(body),
     })
     return
   }
