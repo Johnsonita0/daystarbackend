@@ -38,7 +38,7 @@ async function listActiveMembers() {
   for (let start = 0; ; start += pageSize) {
     const response = await supabaseRestRequest('user_profiles', {
       query: {
-        select: 'id,phone,sms_opt_in',
+        select: 'id,display_name,phone,sms_opt_in',
         role: 'eq.member',
         status: 'eq.active',
         order: 'id.asc',
@@ -53,6 +53,7 @@ async function listActiveMembers() {
 
 function getEligibleAudience(members) {
   const phones = new Set()
+  const recipients = []
   let optedInCount = 0
   let missingPhoneCount = 0
   let invalidPhoneCount = 0
@@ -78,10 +79,19 @@ function getEligibleAudience(members) {
       continue
     }
     phones.add(phone)
+    recipients.push({
+      id: member.id,
+      displayName: typeof member.display_name === 'string' && member.display_name.trim()
+        ? member.display_name.trim()
+        : 'Member',
+      phone: member.phone.trim(),
+      normalizedPhone: phone,
+    })
   }
 
   return {
-    phones: [...phones],
+    phones: recipients.map(({ normalizedPhone }) => normalizedPhone),
+    recipients,
     optedInCount,
     missingPhoneCount,
     invalidPhoneCount,
@@ -99,18 +109,36 @@ export async function getBulkSmsPreview() {
     activeMemberCount: members.length,
     optedInCount: audience.optedInCount,
     recipientCount: audience.phones.length,
+    recipients: audience.recipients.map(({ id, displayName, phone }) => ({ id, displayName, phone })),
     missingPhoneCount: audience.missingPhoneCount,
     invalidPhoneCount: audience.invalidPhoneCount,
     duplicatePhoneCount: audience.duplicatePhoneCount,
   }
 }
 
-export async function sendBulkSmsToMembers({ message, expectedRecipientCount }) {
+export async function sendBulkSmsToMembers({
+  message,
+  audienceMode = 'all',
+  selectedRecipientIds = [],
+  expectedRecipientCount,
+}) {
   if (typeof message !== 'string' || !message.trim() || message.length > 480) {
     throw new HttpError(400, 'SMS text must be between 1 and 480 characters.')
   }
   if (!Number.isInteger(expectedRecipientCount) || expectedRecipientCount < 1) {
     throw new HttpError(400, 'Refresh the recipient count before sending a bulk SMS.')
+  }
+  if (!['all', 'selected'].includes(audienceMode)) {
+    throw new HttpError(400, 'Choose all eligible members or a specific member audience.')
+  }
+  if (
+    audienceMode === 'selected'
+    && (!Array.isArray(selectedRecipientIds)
+      || selectedRecipientIds.length === 0
+      || selectedRecipientIds.some((id) => typeof id !== 'string' || !id.trim())
+      || new Set(selectedRecipientIds).size !== selectedRecipientIds.length)
+  ) {
+    throw new HttpError(400, 'Select at least one eligible member before sending.')
   }
 
   const provider = getBulkSmsNigeriaStatus()
@@ -119,14 +147,23 @@ export async function sendBulkSmsToMembers({ message, expectedRecipientCount }) 
   }
 
   const audience = getEligibleAudience(await listActiveMembers())
-  if (audience.phones.length !== expectedRecipientCount) {
+  const selectedAudience = audienceMode === 'all'
+    ? audience.recipients
+    : audience.recipients.filter(({ id }) => selectedRecipientIds.includes(id))
+  if (audienceMode === 'selected' && selectedAudience.length !== selectedRecipientIds.length) {
+    throw new HttpError(409, 'One or more selected members are no longer eligible. Refresh the recipient list and try again.')
+  }
+  if (selectedAudience.length !== expectedRecipientCount) {
     throw new HttpError(409, 'The active opted-in member count changed. Refresh the recipient count and confirm again.')
   }
 
-  const result = await sendBulkSmsNigeriaBatch(audience.phones, message.trim())
+  const result = await sendBulkSmsNigeriaBatch(
+    selectedAudience.map(({ normalizedPhone }) => normalizedPhone),
+    message.trim(),
+  )
   return {
     status: result.status,
-    attemptedRecipientCount: audience.phones.length,
+    attemptedRecipientCount: selectedAudience.length,
     acceptedRecipientCount: result.recipientCount,
   }
 }

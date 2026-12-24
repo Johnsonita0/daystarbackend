@@ -33,11 +33,11 @@ test('Bulk SMS preview includes active, opted-in members with unique valid phone
       assert.equal(requestUrl.searchParams.get('role'), 'eq.member')
       assert.equal(requestUrl.searchParams.get('status'), 'eq.active')
       return Response.json([
-        { id: 'one', phone: '08012345678', sms_opt_in: true },
-        { id: 'two', phone: '+234 801 234 5678', sms_opt_in: true },
-        { id: 'three', phone: '08098765432', sms_opt_in: false },
-        { id: 'four', phone: '', sms_opt_in: true },
-        { id: 'five', phone: 'not-a-number', sms_opt_in: true },
+        { id: 'one', display_name: 'Member One', phone: '08012345678', sms_opt_in: true },
+        { id: 'two', display_name: 'Member Two', phone: '+234 801 234 5678', sms_opt_in: true },
+        { id: 'three', display_name: 'Member Three', phone: '08098765432', sms_opt_in: false },
+        { id: 'four', display_name: 'Member Four', phone: '', sms_opt_in: true },
+        { id: 'five', display_name: 'Member Five', phone: 'not-a-number', sms_opt_in: true },
       ])
     })
 
@@ -47,6 +47,7 @@ test('Bulk SMS preview includes active, opted-in members with unique valid phone
       activeMemberCount: 5,
       optedInCount: 4,
       recipientCount: 1,
+      recipients: [{ id: 'one', displayName: 'Member One', phone: '08012345678' }],
       missingPhoneCount: 1,
       invalidPhoneCount: 1,
       duplicatePhoneCount: 1,
@@ -62,8 +63,8 @@ test('Bulk SMS sends once to the confirmed audience and rejects a stale count', 
       const requestUrl = new URL(url)
       if (requestUrl.pathname === '/rest/v1/user_profiles') {
         return Response.json([
-          { id: 'one', phone: '08012345678', sms_opt_in: true },
-          { id: 'two', phone: '08098765432', sms_opt_in: true },
+          { id: 'one', display_name: 'Member One', phone: '08012345678', sms_opt_in: true },
+          { id: 'two', display_name: 'Member Two', phone: '08098765432', sms_opt_in: true },
         ])
       }
       providerCalls += 1
@@ -90,5 +91,60 @@ test('Bulk SMS sends once to the confirmed audience and rejects a stale count', 
       expectedRecipientCount: 3,
     }), { statusCode: 409 })
     assert.equal(providerCalls, 1)
+  })
+})
+
+test('Bulk SMS sends only the selected eligible member', async (t) => {
+  await withBulkSmsEnvironment(async () => {
+    let providerRequest
+    t.mock.method(globalThis, 'fetch', async (url, options) => {
+      const requestUrl = new URL(url)
+      if (requestUrl.pathname === '/rest/v1/user_profiles') {
+        return Response.json([
+          { id: 'one', display_name: 'Member One', phone: '08012345678', sms_opt_in: true },
+          { id: 'two', display_name: 'Member Two', phone: '08098765432', sms_opt_in: true },
+        ])
+      }
+      providerRequest = JSON.parse(options.body)
+      return Response.json({
+        status: 'success',
+        data: { message_id: 'campaign-id', recipients_count: 1 },
+      })
+    })
+
+    assert.deepEqual(await sendBulkSmsToMembers({
+      message: 'Selected update',
+      audienceMode: 'selected',
+      selectedRecipientIds: ['two'],
+      expectedRecipientCount: 1,
+    }), {
+      status: 'accepted',
+      attemptedRecipientCount: 1,
+      acceptedRecipientCount: 1,
+    })
+    assert.deepEqual(providerRequest.to, ['2348098765432'])
+  })
+})
+
+test('Bulk SMS rejects selected members who are no longer eligible', async (t) => {
+  await withBulkSmsEnvironment(async () => {
+    let providerCalls = 0
+    t.mock.method(globalThis, 'fetch', async (url) => {
+      if (new URL(url).pathname === '/rest/v1/user_profiles') {
+        return Response.json([
+          { id: 'one', display_name: 'Member One', phone: '08012345678', sms_opt_in: false },
+        ])
+      }
+      providerCalls += 1
+      return Response.json({ status: 'success', data: { recipients_count: 0 } })
+    })
+
+    await assert.rejects(sendBulkSmsToMembers({
+      message: 'Selected update',
+      audienceMode: 'selected',
+      selectedRecipientIds: ['one'],
+      expectedRecipientCount: 1,
+    }), { statusCode: 409 })
+    assert.equal(providerCalls, 0)
   })
 })
