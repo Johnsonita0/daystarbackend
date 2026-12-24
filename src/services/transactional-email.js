@@ -60,10 +60,13 @@ function emailMarkup({ preheader, title, paragraphs, buttonUrl, buttonLabel, ima
 
 export async function sendChurchEmail({ to, subject, preheader, title, paragraphs, buttonUrl, buttonLabel, imageUrl }) {
   const apiKey = process.env.RESEND_API_KEY
-  const from = process.env.RESEND_FROM_EMAIL
-  if (!apiKey || !from) {
+  const configuredFrom = process.env.RESEND_FROM_EMAIL?.trim()
+  if (!apiKey || !configuredFrom) {
     return { sent: false, reason: 'email_not_configured' }
   }
+  const emailAddressMatch = configuredFrom.match(/<([^<>]+)>/)
+  const emailAddress = emailAddressMatch ? emailAddressMatch[1].trim() : configuredFrom
+  const from = `rccgdaystar <${emailAddress}>`
 
   let response
   try {

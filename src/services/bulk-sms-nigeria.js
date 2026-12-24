@@ -8,7 +8,8 @@ function bulkSmsNigeriaConfig() {
     .filter((name) => !process.env[name]?.trim())
   if (missing.length) return { configured: false, missing }
 
-  const senderId = process.env.BULKSMSNIGERIA_SENDER_ID.trim()
+  const configuredSenderId = process.env.BULKSMSNIGERIA_SENDER_ID.trim()
+  const senderId = /^daystar$/i.test(configuredSenderId) ? 'rccgdaystar' : configuredSenderId
   if (senderId.length < 3 || senderId.length > 11) {
     throw new HttpError(503, 'BulkSMS Nigeria configuration is invalid. BULKSMSNIGERIA_SENDER_ID must be 3 to 11 characters.')
   }

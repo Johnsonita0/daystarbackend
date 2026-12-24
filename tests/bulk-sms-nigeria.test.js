@@ -70,7 +70,7 @@ test('BulkSMS Nigeria sends production messages with bearer auth and a corporate
     assert.equal(requestOptions.headers.authorization, 'Bearer test-secret-do-not-log')
     assert.equal(requestOptions.headers.accept, 'application/json')
     assert.deepEqual(requestBody, {
-      from: 'Daystar',
+      from: 'rccgdaystar',
       to: '2348012345678',
       body: 'Happy birthday Ada!',
       gateway: 'corporate',

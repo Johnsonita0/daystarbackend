@@ -25,6 +25,7 @@ test('branded email includes a safe celebrant photo', async () => {
       paragraphs: ['The Daystar family celebrates you.'],
       imageUrl: 'https://images.example.com/ada.jpg',
     })
+    assert.equal(request.from, 'rccgdaystar <hello@example.com>')
     assert.match(request.html, /RCCG DAYSTAR PARISH/)
     assert.match(request.html, /src="https:\/\/www\.rccgdaystar\.com\.ng\/logo\/logo%201\.png"/)
     assert.match(request.html, /align="center"[^>]*>.*RCCG DAYSTAR PARISH/s)
