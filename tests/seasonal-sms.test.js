@@ -34,7 +34,7 @@ test('seasonal SMS campaigns are scheduled at midnight WAT each year', () => {
   assert.equal(getSeasonalSmsCampaign(new Date('2026-12-24T00:00:00.000Z')), null)
 })
 
-test('seasonal SMS uses the default-enabled audience and cannot send the same campaign twice', async (t) => {
+test('seasonal SMS includes all profiles and cannot send the same campaign twice', async (t) => {
   await withSeasonalSmsEnvironment(async () => {
     let claims = 0
     let providerCalls = 0
@@ -65,7 +65,7 @@ test('seasonal SMS uses the default-enabled audience and cannot send the same ca
       providerRequest = JSON.parse(options.body)
       return Response.json({
         status: 'success',
-        data: { message_id: 'seasonal-campaign', recipients_count: 2 },
+        data: { message_id: 'seasonal-campaign', recipients_count: 3 },
       })
     })
 
@@ -73,15 +73,15 @@ test('seasonal SMS uses the default-enabled audience and cannot send the same ca
     assert.deepEqual(await sendSeasonalSms(date), {
       status: 'accepted',
       campaignId: 'christmas-2026',
-      attemptedRecipientCount: 2,
-      acceptedRecipientCount: 2,
+      attemptedRecipientCount: 3,
+      acceptedRecipientCount: 3,
     })
     assert.deepEqual(await sendSeasonalSms(date), {
       status: 'already_sent_or_in_progress',
       campaignId: 'christmas-2026',
       sent: 0,
     })
-    assert.deepEqual(providerRequest.to, ['2348012345678', '2348098765432'])
+    assert.deepEqual(providerRequest.to, ['2348012345678', '2348098765432', '2348011111111'])
     assert.equal(providerRequest.body, 'Merry Christmas from RCCG Daystar! May your day be filled with joy, peace, and God\'s blessings.')
     assert.equal(logUpdate.status, 'sent')
     assert.equal(logUpdate.provider_message_id, 'seasonal-campaign')

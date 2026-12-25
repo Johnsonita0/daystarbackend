@@ -1140,7 +1140,7 @@ export async function handleV1Route(request, response, requestUrl) {
     await requireRole(request, 'admin')
     const body = await readJsonBody(request)
     if (body.confirm !== true) {
-      throw new HttpError(400, 'Confirm the opted-in SMS audience before sending.')
+      throw new HttpError(400, 'Confirm the all-profile SMS audience before sending.')
     }
     sendJson(response, 200, {
       data: await sendBulkSmsToMembers(body),

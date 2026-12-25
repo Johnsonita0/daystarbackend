@@ -189,12 +189,12 @@ charging the wallet; leave it false for production. SMS preference defaults to
 enabled for all profiles, and users can turn it off from My Profile. Admins can
 edit the automatic birthday message and enable daily messages to active
 accounts whose SMS preference is enabled. Admins and pastoral-team users can
-also send a one-time bulk message across all roles and statuses to users whose
-preference is enabled and who have a valid phone number. The dashboard previews
-the unique recipient count and requires confirmation before the provider is
-called; users who explicitly opted out, profiles without a valid phone number,
-and duplicate numbers are excluded. SMS is sent through the corporate route.
-The SMS cron runs daily at 09:00 WAT (08:00 UTC), using the existing
+also send a one-time bulk message across all roles and statuses to all profiles,
+regardless of SMS preference. Christmas and New Year campaign messages also go
+to all profiles. The dashboard previews the unique recipient count and requires
+confirmation before the provider is called; profiles without a valid phone
+number and duplicate numbers are excluded. SMS is sent through the corporate
+route. The SMS cron runs daily at 09:00 WAT (08:00 UTC), using the existing
 `CRON_SECRET`. Automatic sending remains unavailable until BulkSMS Nigeria is
 configured.
 

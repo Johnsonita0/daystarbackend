@@ -25,13 +25,14 @@ async function withBulkSmsEnvironment(run) {
   }
 }
 
-test('Bulk SMS preview includes enabled-by-default users across roles and statuses with unique valid phones only', async (t) => {
+test('Bulk SMS preview includes all users regardless of SMS preference across roles and statuses', async (t) => {
   await withBulkSmsEnvironment(async () => {
     t.mock.method(globalThis, 'fetch', async (url) => {
       const requestUrl = new URL(url)
       assert.equal(requestUrl.pathname, '/rest/v1/user_profiles')
       assert.equal(requestUrl.searchParams.has('role'), false)
       assert.equal(requestUrl.searchParams.has('status'), false)
+      assert.equal(requestUrl.searchParams.get('select').includes('sms_opt_in'), false)
       return Response.json([
         { id: 'one', display_name: 'Member One', phone: '08012345678', role: 'member', status: 'active', sms_opt_in: true },
         { id: 'two', display_name: 'Member Two', phone: '+234 801 234 5678', role: 'worker', status: 'active', sms_opt_in: true },
@@ -49,12 +50,13 @@ test('Bulk SMS preview includes enabled-by-default users across roles and status
       smsConfigured: true,
       missingConfig: [],
       profileCount: 9,
-      optedInCount: 8,
-      recipientCount: 4,
+      recipientCount: 5,
+      validPhoneProfileCount: 7,
       recipients: [
         { id: 'one', displayName: 'Member One', phone: '08012345678', role: 'member', status: 'active' },
         { id: 'three', displayName: 'Member Three', phone: '08098765432', role: 'pastoral_team', status: 'suspended' },
         { id: 'four', displayName: 'Admin Four', phone: '08011111111', role: 'admin', status: 'pending' },
+        { id: 'five', displayName: 'Member Five', phone: '08022222222', role: 'member', status: 'pending' },
         { id: 'nine', displayName: 'Member Nine', phone: '08033333333', role: 'member', status: 'active' },
       ],
       missingPhoneCount: 1,
@@ -64,7 +66,7 @@ test('Bulk SMS preview includes enabled-by-default users across roles and status
   })
 })
 
-test('Bulk SMS sends once to the confirmed audience and rejects a stale count', async (t) => {
+test('Bulk SMS sends once to all users regardless of preference and rejects a stale count', async (t) => {
   await withBulkSmsEnvironment(async () => {
     let providerRequest
     let providerCalls = 0
@@ -73,10 +75,11 @@ test('Bulk SMS sends once to the confirmed audience and rejects a stale count', 
       if (requestUrl.pathname === '/rest/v1/user_profiles') {
         assert.equal(requestUrl.searchParams.has('role'), false)
         assert.equal(requestUrl.searchParams.has('status'), false)
+        assert.equal(requestUrl.searchParams.get('select').includes('sms_opt_in'), false)
         return Response.json([
           { id: 'one', display_name: 'Member One', phone: '08012345678', role: 'member', status: 'active', sms_opt_in: true },
           { id: 'two', display_name: 'Worker Two', phone: '08098765432', role: 'worker', status: 'suspended', sms_opt_in: true },
-          { id: 'three', display_name: 'Member Three', phone: '08033333333', role: 'member', status: 'active', sms_opt_in: null },
+          { id: 'three', display_name: 'Member Three', phone: '08033333333', role: 'member', status: 'active', sms_opt_in: false },
         ])
       }
       providerCalls += 1
@@ -138,13 +141,13 @@ test('Bulk SMS sends only the selected eligible user', async (t) => {
   })
 })
 
-test('Bulk SMS rejects selected users who are no longer eligible', async (t) => {
+test('Bulk SMS rejects selected users who no longer have a valid phone number', async (t) => {
   await withBulkSmsEnvironment(async () => {
     let providerCalls = 0
     t.mock.method(globalThis, 'fetch', async (url) => {
       if (new URL(url).pathname === '/rest/v1/user_profiles') {
         return Response.json([
-          { id: 'one', display_name: 'Member One', phone: '08012345678', sms_opt_in: false },
+          { id: 'one', display_name: 'Member One', phone: '', sms_opt_in: false },
         ])
       }
       providerCalls += 1
