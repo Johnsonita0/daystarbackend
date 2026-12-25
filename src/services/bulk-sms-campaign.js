@@ -58,7 +58,7 @@ function getEligibleAudience(users) {
   let duplicatePhoneCount = 0
 
   for (const user of users) {
-    if (user.sms_opt_in !== true) continue
+    if (user.sms_opt_in === false) continue
     optedInCount += 1
     if (typeof user.phone !== 'string' || !user.phone.trim()) {
       missingPhoneCount += 1

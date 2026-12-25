@@ -170,6 +170,10 @@ temporary password continues to work until the member sets a new password.
 To enable BulkSMS Nigeria birthday SMS and weekly Evangelism reports, apply
 `supabase/birthday_sms.sql` after `supabase/birthdays.sql` and
 `supabase/department_operations.sql` after `supabase/admin_management.sql`.
+For the annual Christmas and New Year SMS campaigns, also apply
+`supabase/seasonal_sms.sql`. The Vercel cron sends the configured greeting at
+midnight WAT on December 25 and January 1; each year's campaign is recorded to
+prevent duplicate sends.
 The department operations migration adds the editable department menus and
 weekly Evangelism report table. To enable department affiliation requests and
 Head of Department roster controls, also apply
@@ -181,16 +185,18 @@ Configure `BULKSMSNIGERIA_API_TOKEN` and an approved
 `BULKSMSNIGERIA_SENDER_ID` (3 to 11 characters) in the backend environment.
 Keep the API token server-side and never add it to frontend configuration.
 Set `BULKSMSNIGERIA_SANDBOX=true` to simulate sends without delivering SMS or
-charging the wallet; leave it false for production. Members and workers must
-opt in from My Profile before they can receive parish SMS. Admins can edit the
-automatic birthday message and enable daily messages to active, opted-in
-accounts. Admins and pastoral-team users can also send a one-time bulk message
-to active member accounts that opted in and have a valid phone number. The
-dashboard previews the unique recipient count and requires confirmation before
-the provider is called; opted-out members, workers, and pastorate accounts are
-excluded. SMS is sent through the corporate route. The SMS cron runs daily at
-09:00 WAT (08:00 UTC), using the existing `CRON_SECRET`. Automatic sending
-remains unavailable until BulkSMS Nigeria is configured.
+charging the wallet; leave it false for production. SMS preference defaults to
+enabled for all profiles, and users can turn it off from My Profile. Admins can
+edit the automatic birthday message and enable daily messages to active
+accounts whose SMS preference is enabled. Admins and pastoral-team users can
+also send a one-time bulk message across all roles and statuses to users whose
+preference is enabled and who have a valid phone number. The dashboard previews
+the unique recipient count and requires confirmation before the provider is
+called; users who explicitly opted out, profiles without a valid phone number,
+and duplicate numbers are excluded. SMS is sent through the corporate route.
+The SMS cron runs daily at 09:00 WAT (08:00 UTC), using the existing
+`CRON_SECRET`. Automatic sending remains unavailable until BulkSMS Nigeria is
+configured.
 
 All active workers submit one Evangelism report per Monday-start week,
 including a no-activity report. Administrators can review reports, follow up

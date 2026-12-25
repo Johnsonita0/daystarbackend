@@ -25,7 +25,7 @@ async function withBulkSmsEnvironment(run) {
   }
 }
 
-test('Bulk SMS preview includes opted-in users across roles and statuses with unique valid phones only', async (t) => {
+test('Bulk SMS preview includes enabled-by-default users across roles and statuses with unique valid phones only', async (t) => {
   await withBulkSmsEnvironment(async () => {
     t.mock.method(globalThis, 'fetch', async (url) => {
       const requestUrl = new URL(url)
@@ -41,19 +41,21 @@ test('Bulk SMS preview includes opted-in users across roles and statuses with un
         { id: 'six', display_name: 'Member Six', phone: '', role: 'member', status: 'pending', sms_opt_in: true },
         { id: 'seven', display_name: 'Member Seven', phone: 'not-a-number', role: 'member', status: 'suspended', sms_opt_in: true },
         { id: 'eight', display_name: 'Member Eight', phone: '08098765432', role: 'member', status: 'active', sms_opt_in: true },
+        { id: 'nine', display_name: 'Member Nine', phone: '08033333333', role: 'member', status: 'active', sms_opt_in: null },
       ])
     })
 
     assert.deepEqual(await getBulkSmsPreview(), {
       smsConfigured: true,
       missingConfig: [],
-      profileCount: 8,
-      optedInCount: 7,
-      recipientCount: 3,
+      profileCount: 9,
+      optedInCount: 8,
+      recipientCount: 4,
       recipients: [
         { id: 'one', displayName: 'Member One', phone: '08012345678', role: 'member', status: 'active' },
         { id: 'three', displayName: 'Member Three', phone: '08098765432', role: 'pastoral_team', status: 'suspended' },
         { id: 'four', displayName: 'Admin Four', phone: '08011111111', role: 'admin', status: 'pending' },
+        { id: 'nine', displayName: 'Member Nine', phone: '08033333333', role: 'member', status: 'active' },
       ],
       missingPhoneCount: 1,
       invalidPhoneCount: 1,
@@ -74,30 +76,31 @@ test('Bulk SMS sends once to the confirmed audience and rejects a stale count', 
         return Response.json([
           { id: 'one', display_name: 'Member One', phone: '08012345678', role: 'member', status: 'active', sms_opt_in: true },
           { id: 'two', display_name: 'Worker Two', phone: '08098765432', role: 'worker', status: 'suspended', sms_opt_in: true },
+          { id: 'three', display_name: 'Member Three', phone: '08033333333', role: 'member', status: 'active', sms_opt_in: null },
         ])
       }
       providerCalls += 1
       providerRequest = JSON.parse(options.body)
       return Response.json({
         status: 'success',
-        data: { message_id: 'campaign-id', recipients_count: 2 },
+        data: { message_id: 'campaign-id', recipients_count: 3 },
       })
     })
 
     assert.deepEqual(await sendBulkSmsToMembers({
       message: '  Parish update  ',
-      expectedRecipientCount: 2,
+      expectedRecipientCount: 3,
     }), {
       status: 'accepted',
-      attemptedRecipientCount: 2,
-      acceptedRecipientCount: 2,
+      attemptedRecipientCount: 3,
+      acceptedRecipientCount: 3,
     })
-    assert.deepEqual(providerRequest.to, ['2348012345678', '2348098765432'])
+    assert.deepEqual(providerRequest.to, ['2348012345678', '2348098765432', '2348033333333'])
     assert.equal(providerRequest.body, 'Parish update')
 
     await assert.rejects(sendBulkSmsToMembers({
       message: 'Parish update',
-      expectedRecipientCount: 3,
+      expectedRecipientCount: 4,
     }), { statusCode: 409 })
     assert.equal(providerCalls, 1)
   })

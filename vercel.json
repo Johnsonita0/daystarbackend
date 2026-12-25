@@ -7,6 +7,14 @@
     {
       "path": "/api/v1/cron/birthday-sms",
       "schedule": "0 23 * * *"
+    },
+    {
+      "path": "/api/v1/cron/seasonal-sms",
+      "schedule": "0 23 24 12 *"
+    },
+    {
+      "path": "/api/v1/cron/seasonal-sms",
+      "schedule": "0 23 31 12 *"
     }
   ],
   "rewrites": [

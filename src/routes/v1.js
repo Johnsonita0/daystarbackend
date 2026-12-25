@@ -77,6 +77,7 @@ import {
   updateOwnSmsPreference,
 } from '../services/birthday-sms.js'
 import { getBulkSmsPreview, sendBulkSmsToMembers } from '../services/bulk-sms-campaign.js'
+import { sendSeasonalSms } from '../services/seasonal-sms.js'
 import {
   getWorkerEvangelismReport,
   listAdminEvangelismReports,
@@ -1104,6 +1105,14 @@ export async function handleV1Route(request, response, requestUrl) {
       throw new HttpError(401, 'A valid cron authorization is required.')
     }
     sendJson(response, 200, { data: await sendTodayBirthdaySms() })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/cron/seasonal-sms' && request.method === 'GET') {
+    if (!isCronAuthorized(request.headers.authorization)) {
+      throw new HttpError(401, 'A valid cron authorization is required.')
+    }
+    sendJson(response, 200, { data: await sendSeasonalSms() })
     return
   }
 
