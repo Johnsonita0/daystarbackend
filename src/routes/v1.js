@@ -77,6 +77,7 @@ import {
   updateOwnSmsPreference,
 } from '../services/birthday-sms.js'
 import { getBulkSmsPreview, sendBulkSmsToMembers } from '../services/bulk-sms-campaign.js'
+import { getSeasonalEmailPreview, sendSeasonalEmail } from '../services/seasonal-email.js'
 import { sendSeasonalSms } from '../services/seasonal-sms.js'
 import {
   getWorkerEvangelismReport,
@@ -1116,6 +1117,14 @@ export async function handleV1Route(request, response, requestUrl) {
     return
   }
 
+  if (requestUrl.pathname === '/api/v1/cron/seasonal-email' && request.method === 'GET') {
+    if (!isCronAuthorized(request.headers.authorization)) {
+      throw new HttpError(401, 'A valid cron authorization is required.')
+    }
+    sendJson(response, 200, { data: await sendSeasonalEmail() })
+    return
+  }
+
   if (requestUrl.pathname === '/api/v1/admin/birthday-sms/settings' && request.method === 'GET') {
     await requireRole(request, 'admin')
     sendJson(response, 200, { data: await getBirthdaySmsSettings() })
@@ -1144,6 +1153,24 @@ export async function handleV1Route(request, response, requestUrl) {
     }
     sendJson(response, 200, {
       data: await sendBulkSmsToMembers(body),
+    })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/admin/seasonal-email' && request.method === 'GET') {
+    await requireRole(request, 'admin')
+    sendJson(response, 200, { data: await getSeasonalEmailPreview() })
+    return
+  }
+
+  if (requestUrl.pathname === '/api/v1/admin/seasonal-email' && request.method === 'POST') {
+    await requireRole(request, 'admin')
+    const body = await readJsonBody(request)
+    if (body.confirm !== true) {
+      throw new HttpError(400, 'Confirm the seasonal email recipients before sending.')
+    }
+    sendJson(response, 200, {
+      data: await sendSeasonalEmail({ expectedRecipientCount: body.expectedRecipientCount }),
     })
     return
   }

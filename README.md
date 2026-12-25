@@ -170,10 +170,14 @@ temporary password continues to work until the member sets a new password.
 To enable BulkSMS Nigeria birthday SMS and weekly Evangelism reports, apply
 `supabase/birthday_sms.sql` after `supabase/birthdays.sql` and
 `supabase/department_operations.sql` after `supabase/admin_management.sql`.
-For the annual Christmas and New Year SMS campaigns, also apply
-`supabase/seasonal_sms.sql`. The Vercel cron sends the configured greeting at
-midnight WAT on December 25 and January 1; each year's campaign is recorded to
-prevent duplicate sends.
+For the annual Christmas and New Year SMS and email campaigns, apply or
+re-apply `supabase/seasonal_sms.sql`. It creates idempotency logs for both
+channels. The Vercel crons send the configured greeting at midnight WAT on
+December 25 and January 1. Seasonal email uses the verified Resend sender and
+the shared church-branded template with festive Christmas lights; the admin
+Bulk SMS page also previews the unique valid email count and allows a
+confirmed send on the campaign date. Each profile with a unique, valid email
+address receives one separate message.
 The department operations migration adds the editable department menus and
 weekly Evangelism report table. To enable department affiliation requests and
 Head of Department roster controls, also apply
@@ -215,9 +219,9 @@ private on the backend.
 
 Configure `RESEND_API_KEY` and a verified `RESEND_FROM_EMAIL` in the backend
 environment to send branded account welcome, password-change, visit-planner
-reply, and birthday emails. All of these application-generated messages use the
-shared Resend sender. Set `PUBLIC_APP_URL` to the deployed frontend origin if it
-differs from the default. Temporary passwords are never included in email;
+reply, birthday, and seasonal emails. All of these application-generated
+messages use the shared Resend sender. Set `PUBLIC_APP_URL` to the deployed
+frontend origin if it differs from the default. Temporary passwords are never included in email;
 admins share them privately through the member credentials workflow. Email
 delivery status is shown in the admin UI when sending is unavailable.
 

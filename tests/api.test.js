@@ -411,9 +411,12 @@ test('SMS and Evangelism routes require member, worker, admin, or cron authoriza
       { method: 'GET', url: '/api/v1/admin/birthday-sms/settings', expectedError: 'Sign in is required.' },
       { method: 'GET', url: '/api/v1/admin/bulk-sms', expectedError: 'Sign in is required.' },
       { method: 'POST', url: '/api/v1/admin/bulk-sms', expectedError: 'Sign in is required.' },
+      { method: 'GET', url: '/api/v1/admin/seasonal-email', expectedError: 'Sign in is required.' },
+      { method: 'POST', url: '/api/v1/admin/seasonal-email', expectedError: 'Sign in is required.' },
       { method: 'GET', url: '/api/v1/admin/evangelism-reports', expectedError: 'Sign in is required.' },
       { method: 'GET', url: '/api/v1/cron/birthday-email', expectedError: 'A valid cron authorization is required.' },
       { method: 'GET', url: '/api/v1/cron/birthday-sms', expectedError: 'A valid cron authorization is required.' },
+      { method: 'GET', url: '/api/v1/cron/seasonal-email', expectedError: 'A valid cron authorization is required.' },
     ]) {
       const response = createResponse()
       await apiHandler({ method, url, headers: {} }, response)
